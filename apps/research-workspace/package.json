@@ -1,0 +1,38 @@
+{
+  "name": "autoresearch-lab",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 0.0.0.0",
+    "build": "vite build && node scripts/build-worker.mjs",
+    "preview": "vite preview --host 0.0.0.0",
+    "check:engine": "node scripts/check-research-engine.mjs",
+    "check:ui": "node scripts/check-ui.mjs",
+    "check:runtime": "node scripts/check-runtime-client.mjs",
+    "check:proxy": "node scripts/check-site-worker.mjs",
+    "check": "npm run check:engine && npm run check:ui && npm run check:runtime && npm run check:proxy",
+    "check:backend": "node scripts/integration/check-backend.mjs",
+    "check:workerd": "node scripts/integration/check-workerd.mjs",
+    "check:bridge": "node scripts/integration/check-site-bridge.mjs",
+    "check:ranked-runtime": "node scripts/integration/check-ranked-runtime.mjs",
+    "check:integration": "npm run check:backend && npm run check:workerd && npm run check:bridge && npm run check:ranked-runtime"
+  },
+  "dependencies": {
+    "@cloudflare/kumo": "^2.19.1",
+    "@phosphor-icons/react": "^2.1.10",
+    "marked": "^18.4.0",
+    "parse5": "^8.1.1",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0",
+    "sanitize-html": "^2.18.2"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.1.17",
+    "@vitejs/plugin-react": "^5.1.1",
+    "tailwindcss": "^4.1.17",
+    "vite": "^7.2.2",
+    "esbuild": "0.28.2",
+    "miniflare": "5.20261201.0-beta"
+  }
+}

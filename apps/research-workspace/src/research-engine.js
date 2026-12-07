@@ -1,0 +1,299 @@
+import {createDefaultGoalContract,normalizeGoalContract,validateGoalContract,orderGoalObjectives,goalPriorityLabel} from './goal-catalog.js';
+import {evaluationContractFor,cases,criticalCase} from './model.js';
+
+export const ENGINE_VERSION='research-runtime-v3';
+export const ACTIVE_PHASES=['proposing','running','scoring'];
+export const TERMINAL_PHASES=['completed','failed','cancelled'];
+export const TRIAL_DURATION_MS=12000;
+const clone=value=>structuredClone(value);
+const round=(value,digits=4)=>Number(value.toFixed(digits));
+const seedHash=text=>[...String(text)].reduce((hash,ch)=>(Math.imul(hash,31)+ch.charCodeAt(0))>>>0,2166136261);
+const unitRandom=(seed,index)=>{let v=(seed+Math.imul(index+1,2654435761))>>>0;v^=v<<13;v^=v>>>17;v^=v<<5;return(v>>>0)/4294967295;};
+const has=(record,key)=>Object.hasOwn(record||{},key);
+const put=(record,key,value)=>Object.defineProperty(record,key,{value,writable:true,enumerable:true,configurable:true});
+const EPSILON=1e-8;
+const PHASE_ORDER={proposing:0,running:1,scoring:2,completed:3,failed:3,cancelled:3};
+const PINNED_FIELDS=['baseline','baselineMetrics','dataset','cases','holdoutCases','datasetVersion','harness','scorers','holdoutDataset','holdoutVersion'];
+const pinnedFields=source=>Object.fromEntries(PINNED_FIELDS.filter(key=>source?.[key]!=null).map(key=>[key,clone(source[key])]));
+export const primaryObjective=campaign=>orderGoalObjectives(campaign.objectives||[])[0]||{id:'quality',label:campaign.metric||'Task quality',metric:'task_quality',direction:'maximize',unit:'points',target:null,priority:'primary'};
+export const isActiveTrial=trial=>ACTIVE_PHASES.includes(trial.phase);
+export const isCompletedTrial=trial=>trial.phase==='completed'||(!trial.phase&&Number.isFinite(trial.score));
+export function metricValue(trial,key){
+  if(trial?.metrics&&Object.hasOwn(trial.metrics,key))return trial.metrics[key];
+  // A recorded duration is not a sample of task latencies from which to infer p95.
+  const legacy={task_quality:trial?.score,defect_detection:trial?.score,handoff_quality:trial?.score,input_tokens:trial?.tokens,cost_usd:trial?.cost};
+  return Object.hasOwn(legacy,key)?legacy[key]:null;
+}
+export function baselineValue(campaign,key=primaryObjective(campaign).metric){return campaign.baselineMetrics?.[key]??(key.includes('quality')||key==='defect_detection'?campaign.baseline:null);}
+export function formatMetric(value,objective={}){if(typeof value!=='number'||!Number.isFinite(value))return'—';const key=typeof objective==='string'?objective:objective.metric;const unit=typeof objective==='object'?objective.unit:'';if(key==='cost_usd'||unit==='USD')return `$${value.toFixed(value<1?3:2)}`;if(key==='p95_latency_ms'||unit==='ms')return value>=1000?`${(value/1000).toFixed(2)}s`:`${Math.round(value)}ms`;if(key==='input_tokens'||unit==='tokens')return value>=1000?`${(value/1000).toFixed(1)}k`:`${Math.round(value)}`;if(key==='val_bpb'||unit==='bits/byte')return value.toFixed(4);if(Math.abs(value)<.1&&value!==0)return value.toPrecision(3);return value.toLocaleString('en-US',{maximumFractionDigits:1});}
+export function improvement(campaign,value){const goal=primaryObjective(campaign),baseline=baselineValue(campaign,goal.metric);if(!Number.isFinite(value)||!Number.isFinite(baseline))return null;return goal.direction==='minimize'?baseline-value:value-baseline;}
+export function improvementLabel(campaign,value=campaign.bestPrimary){const goal=primaryObjective(campaign),base=baselineValue(campaign);const delta=improvement(campaign,value);if(delta==null)return'No evidence yet';if(goal.unit==='points')return`${delta>=0?'+':''}${delta.toFixed(1)} pp`;if(base!==0){const magnitude=Math.abs(delta/base*100).toFixed(1);if(goal.direction==='minimize')return`${delta>=0?'−':'+'}${magnitude}% ${delta>=0?'less':'more'}`;return`${delta>=0?'+':'−'}${magnitude}% ${delta>=0?'gain':'loss'}`;}return`${delta>=0?'+':''}${formatMetric(delta,goal)}`;}
+
+function baselineMetrics(campaign){const b=campaign.baseline??78.4;return {task_quality:b,defect_detection:campaign.id==='verify'?94.2:b,handoff_quality:campaign.id==='handoff'?81.2:b,input_tokens:18400,cost_usd:campaign.id==='triage'?.49:.85,p95_latency_ms:campaign.id==='verify'?760000:5400,tool_calls:12,val_bpb:1.52,...campaign.baselineMetrics};}
+function seedMetrics(trial,campaign){
+ const metrics={...trial.metrics};
+ const scoreMetric=/defect/i.test(campaign.metric||'')?'defect_detection':/handoff/i.test(campaign.metric||'')?'handoff_quality':'task_quality';
+ for(const [key,value] of [[scoreMetric,trial.score],['input_tokens',trial.tokens],['cost_usd',trial.cost]])if(!has(metrics,key)&&Number.isFinite(value))metrics[key]=value;
+ // The legacy rows are explicitly synthetic fixtures. Their named checks are
+ // migrated, but unrelated performance metrics remain unmeasured.
+ if(!trial.phase&&Number.isFinite(trial.score)){
+   if(!has(metrics,'permissions_preserved')&&Number.isFinite(trial.critical))metrics.permissions_preserved=trial.critical===0;
+   if(!has(metrics,'harness_immutable'))metrics.harness_immutable=true;
+ }
+ return metrics;
+}
+function fleetFor(campaign){const names=['Ada','Turing','Hopper','Shannon','Lovelace','Dijkstra','Knuth','Liskov','Lamport','McCarthy','Hamilton','Kay','Pearl','Fei-Fei','Minsky','Norvig'];return Array.from({length:campaign.swarm.agents},(_,i)=>({id:`${campaign.id}:agent:${i+1}`,campaign:campaign.id,name:names[i],role:['Explorer','Optimizer','Boundary critic','Context specialist'][i%4],islandId:campaign.swarm.mode==='islands'?`island-${i%Math.min(3,campaign.swarm.agents)+1}`:'shared',status:'idle',trialId:null,completed:0,leaseEpoch:1,heartbeat:null,mode:'synthetic'}));}
+export function upgradeResearchState(input,now=Date.now()){
+ const state=clone(input);state.schemaVersion=2;state.events ||= [];state.eventLog ||= [];state.agents ||= [];
+ state.campaigns=(state.campaigns||[]).map(c=>{
+   const contract=createDefaultGoalContract(c),execution={enabled:false,startedAt:null,pausedAt:null,stopReason:null,epoch:1,...c.execution};
+   const metrics=baselineMetrics(c);for(const goal of contract.objectives)if(!Number.isFinite(metrics[goal.metric]))metrics[goal.metric]=goal.target!=null?(goal.direction==='minimize'?goal.target*1.4:goal.target*.7):1;
+   return{...c,...contract,optimization:contract,maxTrials:contract.stop.maxIterations,budget:contract.stop.budgetUsd,baselineMetrics:metrics,execution,sequence:c.sequence||0,reservedUsd:c.reservedUsd||0,reservations:c.reservations||{},settled:c.settled||{},requestIds:c.requestIds||{},noImprovementTrials:c.noImprovementTrials||0,bestPrimary:c.bestPrimary??metrics[contract.objectives[0].metric],bestTrialId:c.bestTrialId||null,frontier:c.frontier||[],status:execution.enabled?'running':c.status==='running'?'paused':c.status,mode:'synthetic',doId:`campaign:${c.id}`};
+ });
+ state.trials=(state.trials||[]).map(t=>{
+   const c=state.campaigns.find(c=>c.id===t.campaign);if(!c)return t;
+   const phase=t.phase||(Number.isFinite(t.score)?'completed':'proposing');
+   const trial={...t,phase,status:phase,percent:t.percent??(phase==='completed'?100:10),metrics:seedMetrics(t,c),leaseEpoch:t.leaseEpoch||1,agentId:t.agentId||`${c.id}:agent:${((t.seq-1)%c.swarm.agents)+1}`,islandId:t.islandId||(c.swarm.mode==='islands'?`island-${(t.seq-1)%Math.min(3,c.swarm.agents)+1}`:'shared'),startedAt:t.startedAt??now-(c.iterations-t.seq+1)*45000,finishedAt:t.finishedAt??(phase==='completed'?now-(c.iterations-t.seq)*45000:null),doId:`trial:${t.id}`,mode:'synthetic'};
+   if(isActiveTrial(trial)){trial.eligible=false;if(!Number.isFinite(t.metrics?.cost_usd)){trial.cost=null;delete trial.metrics.cost_usd;}}
+   else if(phase==='completed'){
+     trial.gates=evaluateConstraints(trial,c);trial.constraintResults=trial.gates;
+     trial.eligible=t.eligible!==false&&!trial.gates.some(g=>g.severity==='hard'&&g.result!=='passed');
+   }else trial.eligible=false;
+   if(t.id==='ctx-024'&&!t.caseScores){trial.caseScores=cases.map(x=>({id:x.id,baseline:x.base,candidate:x.candidate,category:x.category}));trial.caseScoreScale=100;trial.caseScoreMetric='task_quality';}
+   if(t.id==='verify-012'&&!t.caseScores){trial.caseScores=[{id:criticalCase.id,baseline:1,candidate:0,category:'Critical regressions'}];trial.caseScoreScale=100;trial.caseScoreMetric='defect_detection';}
+   return trial;
+ });
+ for(const c of state.campaigns){c.reservedUsd=activeReservations(c);recomputeCampaign(state,c);if(!state.agents.some(a=>a.campaign===c.id))state.agents.push(...fleetFor(c));}
+ return state;
+}
+
+export function createResearchCampaign(raw,{id=`campaign-${crypto.randomUUID().slice(0,8)}`,now=Date.now()}={}){
+ const contract=normalizeGoalContract(raw);const errors=validateGoalContract(contract);if(errors.length)throw new Error(errors.map(x=>x.message).join(' '));const goal=contract.objectives[0];const base={id,...contract,optimization:contract,icon:goal.metric==='defect_detection'?'verify':'context',status:'ready',metric:goal.label,baseline:78.4,best:78.4,delta:'No trials yet',iterations:0,maxTrials:contract.stop.maxIterations,spent:0,budget:contract.stop.budgetUsd,owner:'GM',dataset:'Agent tasks · v12',cases:240,holdoutCases:120,phase:0,review:false,...evaluationContractFor({id:'context'}),...pinnedFields(raw),contractId:raw.contractId||`demo-${id}-contract-v1`,createdAt:now,contractVersion:1};
+ return upgradeResearchState({campaigns:[base],trials:[],events:[],agents:[]},now).campaigns[0];
+}
+export function addResearchCampaign(state,campaign,now=Date.now()){const next=clone(state),added=clone(campaign);next.campaigns.push(added);next.agents||=[];next.agents.push(...fleetFor(added));appendEvent(next,added,'campaign.created','Campaign created',added.description,null,now);return next;}
+function appendEvent(state,campaign,type,text,detail,trial,now){campaign.sequence=(campaign.sequence||0)+1;const e={id:`${campaign.id}:event:${campaign.sequence}`,eventId:`${campaign.id}:${campaign.sequence}`,sequence:campaign.sequence,campaign:campaign.id,trial:trial?.id||null,type,text,detail,time:'Just now',at:now,actor:trial?.agentId||'Campaign coordinator',objectId:trial?`trial:${trial.id}`:`campaign:${campaign.id}`,mode:'synthetic'};state.events=[e,...(state.events||[])].slice(0,80);state.eventLog=[...(state.eventLog||[]),e].slice(-400);campaign.lastEventAt=now;return e;}
+function sortedTrials(state,c){return state.trials.filter(t=>t.campaign===c.id&&isCompletedTrial(t)&&t.eligible===true&&t.decision!=='rejected');}
+function orderedObjectives(c){return c.objectives?.length?orderGoalObjectives(c.objectives):[primaryObjective(c)];}
+function rankingObjectives(c){return c.selectionStrategy==='lexicographic'?orderedObjectives(c):[primaryObjective(c)];}
+const measured=(trial,goals)=>goals.every(goal=>Number.isFinite(metricValue(trial,goal.metric)));
+const equalObjectives=(a,b,goals)=>measured(a,goals)&&measured(b,goals)&&goals.every(goal=>metricValue(a,goal.metric)===metricValue(b,goal.metric));
+export function dominates(a,b,objectives){let strict=false;for(const goal of objectives){const av=metricValue(a,goal.metric),bv=metricValue(b,goal.metric);if(!Number.isFinite(av)||!Number.isFinite(bv))return false;const delta=goal.direction==='minimize'?bv-av:av-bv;if(delta<0)return false;if(delta>0)strict=true;}return strict;}
+function compare(a,b,goals){if(!measured(a,goals)||!measured(b,goals))return null;for(const goal of goals){const av=metricValue(a,goal.metric),bv=metricValue(b,goal.metric);const d=goal.direction==='minimize'?bv-av:av-bv;if(d!==0)return d;}return 0;}
+export function bestCandidate(c,candidates){
+ candidates=candidates.filter(t=>isCompletedTrial(t)&&t.eligible===true&&t.decision!=='rejected'&&(!c.id||!t.campaign||t.campaign===c.id));
+ const goals=rankingObjectives(c),baseline={metrics:c.baselineMetrics};
+ if(c.selectionStrategy==='pareto'){
+   const complete=candidates.filter(t=>measured(t,c.objectives));
+   const frontier=complete.filter(t=>!dominates(baseline,t,c.objectives)&&!complete.some(other=>other.id!==t.id&&dominates(other,t,c.objectives)));
+   return frontier.sort((a,b)=>compare(b,a,goals)).find(t=>compare(t,baseline,goals)>=0&&!equalObjectives(t,baseline,c.objectives))||null;
+ }
+ const ranked=candidates.filter(t=>measured(t,goals)).sort((a,b)=>compare(b,a,goals));
+ return ranked.find(t=>compare(t,baseline,goals)>0)||null;
+}
+
+/** Explain the recorded objective vector without inventing weights or tolerances. */
+export function explainObjectiveComparison(c,candidate,reference={id:'baseline',metrics:c.baselineMetrics}){
+ const strategy=c.selectionStrategy||'single',all=orderedObjectives(c),goals=strategy==='single'?[all[0]]:all;
+ const comparisons=all.map((goal,index)=>{
+   const candidateValue=metricValue(candidate,goal.metric),referenceValue=metricValue(reference,goal.metric);
+   const delta=Number.isFinite(candidateValue)&&Number.isFinite(referenceValue)?(goal.direction==='minimize'?referenceValue-candidateValue:candidateValue-referenceValue):null;
+   return{rank:index+1,priority:['primary','secondary','tertiary','quaternary'][index]||`priority-${index+1}`,label:goal.label,metric:goal.metric,direction:goal.direction,candidateValue:Number.isFinite(candidateValue)?candidateValue:null,referenceValue:Number.isFinite(referenceValue)?referenceValue:null,outcome:delta===null?'missing':delta>0?'better':delta<0?'worse':'equal',usedForSelection:strategy!=='single'||index===0};
+ });
+ const result={strategy,outcome:'equal',decisiveRank:null,metric:null,label:null,candidateValue:null,referenceValue:null,referenceId:reference?.id||'baseline',reason:'All selection objectives tie; the incumbent is retained.',comparisons};
+ if(candidate?.phase&&!isCompletedTrial(candidate))return{...result,outcome:isActiveTrial(candidate)?'missing':'blocked',reason:isActiveTrial(candidate)?'Candidate evaluation is still pending.':'The trial did not complete successfully.'};
+ if(candidate?.eligible===false)return{...result,outcome:'blocked',reason:'The candidate is ineligible; required constraints must pass before objective ranking.'};
+ const considered=comparisons.filter(row=>row.usedForSelection),missing=considered.filter(row=>row.outcome==='missing');
+ if(missing.length)return{...result,outcome:'missing',reason:`Unmeasured selection ${missing.length===1?'goal':'goals'}: ${missing.map(row=>`${goalPriorityLabel(row.rank-1).toLowerCase()} (${row.metric})`).join(', ')}. All selection objectives need measurements.`};
+ if(strategy==='pareto'){
+   const better=dominates(candidate,reference,goals),worse=dominates(reference,candidate,goals),equal=equalObjectives(candidate,reference,goals);
+   return{...result,outcome:better?'better':worse?'worse':equal?'equal':'tradeoff',reason:better?'The candidate Pareto-dominates the reference across the measured objectives.':worse?'The reference Pareto-dominates this candidate.':equal?'All objective values equal the reference; duplicate evidence does not improve the frontier.':'The candidates trade off measured objectives; neither dominates the other.'};
+ }
+ const decisive=considered.find(row=>row.outcome!=='equal');
+ if(!decisive)return result;
+ const ties=decisive.rank>1?` after ${decisive.rank-1} higher-priority ${decisive.rank===2?'goal tied':'goals tied'}`:'';
+ return{...result,outcome:decisive.outcome,decisiveRank:decisive.rank,metric:decisive.metric,label:decisive.label,candidateValue:decisive.candidateValue,referenceValue:decisive.referenceValue,reason:`${goalPriorityLabel(decisive.rank-1)} goal “${decisive.label}” ${decisive.outcome==='better'?'improved':'regressed'}${ties}.${decisive.outcome==='worse'?' Lower-priority gains cannot override it.':''}`};
+}
+function recomputeCampaign(state,c){
+ const valid=sortedTrials(state,c),goal=primaryObjective(c),baseline={id:'baseline',metrics:c.baselineMetrics};
+ const best=bestCandidate(c,valid);
+ c.bestPrimary=best?metricValue(best,goal.metric):baselineValue(c);c.bestTrialId=best?.id||null;c.bestMetrics=best?{...best.metrics}:{...c.baselineMetrics};
+ c.best=c.bestPrimary;
+ const complete=valid.filter(t=>measured(t,c.objectives));
+ c.frontier=complete.filter(a=>!dominates(baseline,a,c.objectives)&&!complete.some(b=>b.id!==a.id&&dominates(b,a,c.objectives))).map(t=>t.id);
+ c.delta=improvementLabel(c,c.bestPrimary);c.iterations=state.trials.filter(t=>t.campaign===c.id&&TERMINAL_PHASES.includes(t.phase)).length;c.inFlight=state.trials.filter(t=>t.campaign===c.id&&isActiveTrial(t)).length;return c;
+}
+export function activeReservations(campaign){return round(Object.values(campaign.reservations||{}).reduce((sum,r)=>sum+(r.status==='reserved'?(Number.isFinite(r.amount)&&r.amount>=0?r.amount:Infinity):0),0));}
+export function stopReason(state,campaign,now=Date.now()){
+ const c=campaign, stop=c.stop||{};const active=state.trials.filter(t=>t.campaign===c.id&&isActiveTrial(t)).length;const finished=state.trials.filter(t=>t.campaign===c.id&&TERMINAL_PHASES.includes(t.phase)).length;
+ if(stop.maxIterations!=null&&finished+active>=stop.maxIterations)return'Iteration limit reached';
+ if(!Number.isFinite(c.spent)||c.spent<0||!Number.isFinite(stop.budgetUsd)||stop.budgetUsd<=0||!Number.isFinite(activeReservations(c)))return'Invalid budget accounting';
+ if(round(c.spent+activeReservations(c))>=stop.budgetUsd)return'Campaign budget exhausted';
+ if(stop.maxMinutes!=null&&Number.isFinite(c.execution?.startedAt)&&now-c.execution.startedAt>=stop.maxMinutes*60000)return'Elapsed-time limit reached';
+ if(stop.plateauTrials!=null&&c.noImprovementTrials>=stop.plateauTrials)return'Plateau patience reached';
+ const goal=primaryObjective(c);if(stop.stopOnTarget&&goal.target!=null&&c.bestTrialId&&(goal.direction==='minimize'?c.bestPrimary<=goal.target:c.bestPrimary>=goal.target))return'Primary target reached';
+ return null;
+}
+export function setCampaignExecution(input,id,action,now=Date.now()){
+ const state=clone(input),c=state.campaigns.find(x=>x.id===id);if(!c)throw new Error('Campaign not found');
+ if(action==='start'){if(c.execution.enabled)return input;const reason=stopReason(state,c,now);if(reason){c.execution.enabled=false;c.execution.stopReason=reason;c.status=state.trials.some(t=>t.campaign===id&&isActiveTrial(t))?'paused':'completed';appendEvent(state,c,'campaign.limited','Search stopped',reason,null,now);return state;}c.execution.enabled=true;c.execution.startedAt ??= now;c.execution.pausedAt=null;c.execution.stopReason=null;c.status='running';appendEvent(state,c,'campaign.started','Hill climb started',`${c.swarm.agents} ${c.swarm.agents===1?'agent':'agents'} · ${c.swarm.maxInFlight} concurrent trials`,null,now);}
+ else if(action==='pause'){if(!c.execution.enabled&&c.status==='paused')return input;c.execution.enabled=false;c.execution.pausedAt=now;c.status='paused';appendEvent(state,c,'campaign.paused','New admissions paused','In-flight trials can finish; evidence is retained',null,now);}
+ else if(action==='stop'){
+   if(c.execution.stopReason==='Stopped manually'&&!state.trials.some(t=>t.campaign===id&&isActiveTrial(t)))return input;
+   c.execution.enabled=false;c.execution.epoch=(c.execution.epoch||1)+1;c.execution.stopReason='Stopped manually';c.status='completed';
+   for(const t of state.trials.filter(t=>t.campaign===id&&isActiveTrial(t))){
+     const reservation=c.reservations[t.id],knownCost=Number.isFinite(t.cost)&&t.cost>=0?Math.min(t.cost,reservation?.amount??0):0;
+     t.phase='cancelled';t.status='cancelled';t.decision='discarded';t.finishedAt=now;t.percent=100;t.eligible=false;t.cost=knownCost;
+     if(has(t.metrics,'cost_usd'))t.metrics.cost_usd=knownCost;
+     c.spent=round(c.spent+knownCost,4);
+     if(reservation){reservation.status='released';reservation.actualCost=knownCost;}
+     put(c.settled,t.id,true);
+   }
+   c.reservedUsd=activeReservations(c);state.agents=(state.agents||[]).map(a=>a.campaign===id?{...a,status:'idle',trialId:null,leaseEpoch:c.execution.epoch}:a);recomputeCampaign(state,c);appendEvent(state,c,'campaign.stopped','Hill climb stopped','Reservations released and active lease epoch fenced',null,now);
+ }else throw new Error('Unknown campaign command');
+ return state;
+}
+
+export function admitTrial(input,campaignId,{now=Date.now(),requestId=crypto.randomUUID(),forceStep=false}={}){
+ const existing=input.campaigns.find(x=>x.id===campaignId);if(!existing)return{state:input,trial:null,reason:'Campaign not found'};
+ if(typeof requestId!=='string'||!requestId.trim()||requestId.length>256)return{state:input,trial:null,reason:'A valid admission request ID is required'};
+ if(has(existing.requestIds,requestId)){const trial=input.trials.find(t=>t.campaign===campaignId&&t.id===existing.requestIds[requestId])||null;return{state:input,trial,reason:trial?null:'Admission record is missing its trial'};}
+ if(!existing.execution?.enabled&&!forceStep)return{state:input,trial:null,reason:'Campaign admissions are paused'};
+ const reason=stopReason(input,existing,now);if(reason)return{state:input,trial:null,reason};
+ const active=input.trials.filter(t=>t.campaign===campaignId&&isActiveTrial(t));if(active.length>=existing.swarm.maxInFlight)return{state:input,trial:null,reason:'Concurrency limit reached'};
+ const amount=.78;if(round(existing.spent+activeReservations(existing)+amount)>existing.stop.budgetUsd)return{state:input,trial:null,reason:'Remaining budget is below the trial reservation'};
+ const state=clone(input),c=state.campaigns.find(x=>x.id===campaignId);state.agents||=[];if(!state.agents.some(a=>a.campaign===campaignId))state.agents.push(...fleetFor(c));const agent=state.agents.find(a=>a.campaign===campaignId&&!active.some(t=>t.agentId===a.id));if(!agent)return{state:input,trial:null,reason:'All agents are occupied'};
+ const seq=Math.max(0,...state.trials.filter(t=>t.campaign===campaignId&&Number.isFinite(t.seq)).map(t=>t.seq))+1,id=`${campaignId}-try-${String(seq).padStart(4,'0')}`;
+ const islandCandidates=sortedTrials(state,c).filter(t=>c.swarm.mode!=='islands'||t.islandId===agent.islandId);
+ const frontier=islandCandidates.filter(t=>c.frontier.includes(t.id));
+ const parent=(c.selectionStrategy==='pareto'?frontier[(seq-1)%Math.max(1,frontier.length)]:bestCandidate(c,islandCandidates))?.id||(c.swarm.mode==='islands'?'baseline':c.bestTrialId)||'baseline';
+ const labels=['Preserve constraints with less context','Refine the ranking policy','Test a simpler routing rule','Explore a diverse candidate','Tighten tool selection','Retain dependency boundaries'];
+ const trial={id,seq,label:labels[(seq-1)%labels.length],score:null,metrics:{},decision:'running',eligible:false,campaign:campaignId,cost:null,latency:null,tokens:null,revision:`demo-${seedHash(id).toString(16)}`,parent,holdout:'pending',critical:null,regressions:null,created:'Just now',rationale:`${agent.name} explores ${primaryObjective(c).label.toLowerCase()} under the pinned contract.`,changes:['A controlled change to the allowed optimization surface.','Evaluation definitions and access boundaries stay pinned.'],phase:'proposing',status:'proposing',percent:5,startedAt:now,finishedAt:null,agentId:agent.id,islandId:agent.islandId,leaseEpoch:c.execution.epoch||1,leaseExpiresAt:now+90000,reservedCost:amount,requestId,mode:'synthetic',doId:`trial:${id}`};
+ c.requestIds||={};c.reservations||={};put(c.requestIds,requestId,id);put(c.reservations,id,{amount,status:'reserved',epoch:trial.leaseEpoch});c.reservedUsd=activeReservations(c);c.inFlight=active.length+1;c.phase=0;c.execution.startedAt ??= now;c.execution.stopReason=null;c.status=c.execution.enabled?'running':'paused';agent.status='proposing';agent.trialId=id;agent.leaseEpoch=trial.leaseEpoch;agent.heartbeat=now;state.trials.push(trial);appendEvent(state,c,'trial.admitted',`Trial #${seq} admitted`,`${agent.name} · $${amount.toFixed(2)} reserved · ${agent.islandId}`,trial,now);
+ return{state,trial,reason:null};
+}
+
+export function evaluateConstraints(trial,campaign){
+ const metric={...trial.metrics};
+ if(!has(metric,'critical_regressions')&&Number.isFinite(trial.critical))metric.critical_regressions=trial.critical;
+ const quality=metricValue(trial,'task_quality'),baseline=campaign.baselineMetrics?.task_quality??campaign.baseline;
+ if(!has(metric,'quality_drop_pp')&&Number.isFinite(quality)&&Number.isFinite(baseline))metric.quality_drop_pp=Math.max(0,baseline-quality);
+ if(Array.isArray(trial.changedPaths))metric.mutation_scope=trial.changedPaths;
+ const evidence=Array.isArray(trial.constraintResults)?trial.constraintResults:Array.isArray(trial.gates)?trial.gates:[];
+ return(campaign.constraints||[]).map(rule=>{
+   const explicit=evidence.find(row=>row.id===rule.id);
+   let observed=metric[rule.metric]??explicit?.observed??explicit?.value,result='unknown';
+   if(rule.operator==='within'&&rule.metric==='mutation_scope'&&Array.isArray(observed)&&observed.every(path=>typeof path==='string')){
+     const patterns=String(rule.value).split(',').map(x=>x.trim()).filter(Boolean);
+     const matches=(path,pattern)=>{const escaped=pattern.replace(/[.+?^${}()|[\]\\]/g,'\\$&').replace(/\*\*/g,'\u0000').replace(/\*/g,'[^/]*').replace(/\u0000/g,'.*');return new RegExp(`^${escaped}$`).test(path);};
+     const safePath=path=>path.length>0&&!path.startsWith('/')&&!path.includes('\\')&&!path.split('/').some(part=>part==='..'||part==='.');
+     result=patterns.length&&observed.every(path=>safePath(path)&&patterns.some(pattern=>matches(path,pattern)))?'passed':'failed';
+   }else if(observed!=null&&!(typeof observed==='number'&&!Number.isFinite(observed))){
+     const expected=rule.value,numeric=Number.isFinite(observed)&&Number.isFinite(expected);
+     const comparisons={'<=':()=>numeric?observed<=expected:null,'>=':()=>numeric?observed>=expected:null,'<':()=>numeric?observed<expected:null,'>':()=>numeric?observed>expected:null,'=':()=>observed===expected,'==':()=>observed===expected,'===':()=>observed===expected,'!=':()=>observed!==expected};
+     const passed=comparisons[rule.operator]?.();if(typeof passed==='boolean')result=passed?'passed':'failed';
+   }else if(observed==null&&explicit){
+     const status=explicit.result||explicit.status;
+     if(typeof explicit.passed==='boolean')result=explicit.passed?'passed':'failed';
+     else if(['passed','met','satisfied'].includes(status))result='passed';
+     else if(['failed','violated'].includes(status))result='failed';
+   }
+   return{...rule,observed:observed??null,result,status:result,value:observed??null,passed:result==='unknown'?null:result==='passed'};
+ });
+}
+function generatedResult(t,c){
+ const seed=seedHash(t.id),goal=primaryObjective(c),base=c.baselineMetrics;const exploration=t.seq%5===0;const gain=exploration?-.03:.015+unitRandom(seed,1)*.035;
+ const metrics={...base,task_quality:round(Math.min(99.8,base.task_quality+(unitRandom(seed,2)-.35)*1.4),1),input_tokens:Math.round(base.input_tokens*(.68+unitRandom(seed,3)*.22)),cost_usd:round(.48+unitRandom(seed,4)*.26,3),p95_latency_ms:Math.round(base.p95_latency_ms*(.65+unitRandom(seed,5)*.25)),tool_calls:Math.max(3,Math.round(base.tool_calls*(.55+unitRandom(seed,6)*.3)))};
+ // Apply every requested objective after incidental metrics so a secondary
+ // objective is not silently overwritten by a generic synthetic value.
+ for(const g of orderedObjectives(c)){
+   const start=g===goal&&Number.isFinite(c.bestPrimary)?c.bestPrimary:c.bestMetrics?.[g.metric]??base[g.metric]??1;
+   const magnitude=Math.max(Math.abs(start)*Math.abs(gain),g.unit==='points'?.2:.0001);
+   metrics[g.metric]=round(g.direction==='minimize'?Math.max(.00001,start-(gain>=0?magnitude:-magnitude)):start+(gain>=0?magnitude:-magnitude));
+   if(['task_quality','defect_detection','handoff_quality'].includes(g.metric))metrics[g.metric]=Math.min(99.8,metrics[g.metric]);
+ }
+ metrics.input_tokens=Math.round(metrics.input_tokens);metrics.tool_calls=Math.max(1,Math.round(metrics.tool_calls));metrics.cost_usd=Math.min(t.reservedCost??.78,round(metrics.cost_usd,4));
+ const critical=t.seq%11===0?1:0,score=round(metrics.task_quality,1);const baseline=base[goal.metric]??1,candidate=metrics[goal.metric];const caseScores=Array.from({length:48},(_,i)=>{const centered=(i-23.5)/47;const b=Math.max(.000001,baseline*(1+centered*.20));const d=(candidate-baseline)+Math.max(Math.abs(candidate-baseline),Math.abs(baseline)*.012)*(unitRandom(seed,i+20)-.5);return{id:`SIM-${String(i+1).padStart(3,'0')}`,baseline:round(b),candidate:round(Math.max(.000001,b+d)),category:['Retrieval','Reasoning','Tool use','Boundaries'][i%4]};});
+ metrics.permissions_preserved=critical===0;metrics.harness_immutable=true;
+ const result={...t,metrics,score,cost:metrics.cost_usd,tokens:metrics.input_tokens,latency:metrics.p95_latency_ms/1000,critical,regressions:critical?4:t.seq%3,changedPaths:['src/prompts/retrieval.ts'],caseScores,caseScoreMetric:goal.metric,caseScoreScale:1,replicates:Array.from({length:3},(_,i)=>round(candidate*(1+(i-1)*.008))),baselineReplicates:Array.from({length:3},(_,i)=>round(baseline*(1+(i-1)*.008))),phase:'completed',status:'completed',percent:100,holdout:critical?'blocked':'pending'};
+ result.gates=evaluateConstraints(result,c);result.constraintResults=result.gates;result.eligible=!result.gates.some(g=>g.severity==='hard'&&g.result!=='passed');result.rationale=result.eligible?'The trial passed its hard constraints. Compare its objective metrics and development evidence.':`Ineligible: ${result.gates.filter(g=>g.severity==='hard'&&g.result!=='passed').map(g=>`${g.label} (${g.result})`).join('; ')}.`;return result;
+}
+export function advanceTrialRecord(trial,campaign,now=Date.now()){
+ if(TERMINAL_PHASES.includes(trial.phase)||!campaign)return trial;const elapsed=Math.max(0,now-trial.startedAt);
+ if(elapsed>=TRIAL_DURATION_MS)return{...generatedResult(trial,campaign),finishedAt:now,heartbeat:now};
+ const phase=elapsed<3000?'proposing':elapsed<9000?'running':'scoring';return{...trial,phase,status:phase,eligible:false,percent:Math.min(94,Math.max(5,Math.floor(elapsed/TRIAL_DURATION_MS*100))),heartbeat:now};
+}
+export function settleTrial(input,incoming,now=Date.now()){
+ if(!incoming||typeof incoming!=='object')return input;
+ const original=input.campaigns.find(c=>c.id===incoming.campaign),old=input.trials.find(t=>t.id===incoming.id&&t.campaign===incoming.campaign);if(!original||!old)return input;
+ const reservation=original.reservations?.[old.id];
+ if(incoming.leaseEpoch!==old.leaseEpoch||incoming.leaseEpoch!==(original.execution.epoch||1)||has(original.settled,old.id))return input;
+ if(!reservation||reservation.status!=='reserved'||reservation.epoch!==incoming.leaseEpoch||TERMINAL_PHASES.includes(old.phase))return input;
+ if(!has(PHASE_ORDER,incoming.phase)||PHASE_ORDER[incoming.phase]<PHASE_ORDER[old.phase])return input;
+ if(!Number.isFinite(incoming.percent)||incoming.percent<0||incoming.percent>100||(!TERMINAL_PHASES.includes(incoming.phase)&&incoming.percent<old.percent))return input;
+ if(Number.isFinite(incoming.heartbeat)&&Number.isFinite(old.heartbeat)&&incoming.heartbeat<old.heartbeat)return input;
+ const terminal=TERMINAL_PHASES.includes(incoming.phase);
+ if(terminal&&(!Number.isFinite(incoming.cost)||incoming.cost<0||incoming.cost>reservation.amount+EPSILON))return input;
+ if(terminal&&Number.isFinite(incoming.metrics?.cost_usd)&&Math.abs(incoming.metrics.cost_usd-incoming.cost)>EPSILON)return input;
+ if(!terminal&&incoming.cost!=null&&(!Number.isFinite(incoming.cost)||incoming.cost<0||incoming.cost>reservation.amount+EPSILON))return input;
+ const state=clone(input),c=state.campaigns.find(x=>x.id===old.campaign),index=state.trials.findIndex(x=>x.id===old.id&&x.campaign===old.campaign);
+ const t={...old,...clone(incoming)};
+ // Progress/result callbacks can update evidence, not ownership or reservations.
+ for(const key of ['id','campaign','seq','agentId','islandId','leaseEpoch','leaseExpiresAt','requestId','reservedCost','startedAt','doId','parent'])t[key]=old[key];
+ // Keep runner ordering in the runner's clock domain. Receipt timestamps must
+ // not make a later source update appear stale after network/coordinator delay.
+ t.status=t.phase;t.finishedAt=terminal?now:null;t.heartbeat=Number.isFinite(incoming.heartbeat)?incoming.heartbeat:now;t.receivedAt=now;
+ state.trials[index]=t;const agent=(state.agents||[]).find(a=>a.id===t.agentId&&a.campaign===c.id);
+ if(agent){agent.status=t.phase;agent.heartbeat=t.heartbeat;}
+ if(t.phase!==old.phase)appendEvent(state,c,`trial.${t.phase}`,`Trial #${t.seq} ${t.phase}`,`${agent?.name||'Agent'} · ${t.islandId}`,t,now);
+ if(terminal){
+   t.percent=100;t.gates=evaluateConstraints(t,c);t.constraintResults=t.gates;
+   t.eligible=t.phase==='completed'&&incoming.eligible!==false&&!t.gates.some(g=>g.severity==='hard'&&g.result!=='passed');
+   const baselineTrial={id:'baseline',metrics:c.baselineMetrics};
+   const priorEligible=sortedTrials(state,c).filter(x=>x.id!==t.id),incumbent=bestCandidate(c,priorEligible)||baselineTrial;
+   const competitors=[baselineTrial,...priorEligible];
+   const paretoBlocker=c.selectionStrategy==='pareto'?competitors.find(x=>dominates(x,t,c.objectives)||equalObjectives(x,t,c.objectives)):null;
+   const keep=t.eligible&&(c.selectionStrategy==='pareto'
+     ? measured(t,c.objectives)&&!paretoBlocker
+     : compare(t,incumbent,rankingObjectives(c))>0);
+   t.decision=t.phase==='completed'?(keep?'kept':'discarded'):t.phase==='failed'?'failed':'discarded';
+   t.selectionDecision={...explainObjectiveComparison(c,t,paretoBlocker||incumbent),decision:t.decision};
+   if(c.selectionStrategy==='pareto'&&keep)t.selectionDecision.reason=`Retained on the non-dominated frontier. ${t.selectionDecision.reason}`;
+   c.reservations[t.id].status='settled';c.reservations[t.id].actualCost=t.cost;c.spent=round(c.spent+t.cost,4);c.reservedUsd=activeReservations(c);c.settled||={};put(c.settled,t.id,true);
+   recomputeCampaign(state,c);c.noImprovementTrials=keep?0:(c.noImprovementTrials||0)+1;c.phase=4;
+   if(agent){agent.status='idle';agent.trialId=null;agent.completed=(agent.completed||0)+1;}
+   appendEvent(state,c,`trial.${t.decision}`,`Candidate #${t.seq} ${t.decision}`,t.selectionDecision.reason,t,now);
+   const stop=c.execution.stopReason||stopReason(state,c,now);
+   if(stop){const newlyStopped=c.execution.stopReason!==stop;c.execution.enabled=false;c.execution.stopReason=stop;c.status=c.inFlight?'paused':'completed';if(newlyStopped)appendEvent(state,c,'campaign.limited','Search stopped',stop,null,now);}
+ }else{t.eligible=false;t.decision='running';delete t.selectionDecision;c.phase={proposing:0,running:1,scoring:2}[t.phase]??3;}
+ return state;
+}
+export function tickResearchState(input,now=Date.now()){
+ let state=input;for(const t of input.trials.filter(isActiveTrial)){const c=state.campaigns.find(c=>c.id===t.campaign);state=settleTrial(state,advanceTrialRecord(t,c,now),now);}
+ for(const initial of state.campaigns.filter(c=>c.execution.enabled)){
+   for(let n=0;n<initial.swarm.maxInFlight;n++){const admitted=admitTrial(state,initial.id,{now,requestId:`${initial.id}:tick:${now}:${n}`});state=admitted.state;if(!admitted.trial){if(admitted.reason!=='Concurrency limit reached'&&admitted.reason!=='All agents are occupied'){const c=state.campaigns.find(c=>c.id===initial.id);if(!state.trials.some(t=>t.campaign===c.id&&isActiveTrial(t))){state=clone(state);const target=state.campaigns.find(c=>c.id===initial.id);target.execution.enabled=false;target.execution.stopReason=admitted.reason;target.status='completed';appendEvent(state,target,'campaign.limited','Search stopped',admitted.reason,null,now);}}break;}}
+ }
+ return state;
+}
+
+export function applyContractChange(input,id,raw,now=Date.now()){
+ const contract=normalizeGoalContract(raw),issues=validateGoalContract(contract);if(issues.length)throw new Error(issues.map(x=>x.message).join(' '));const c=input.campaigns.find(c=>c.id===id);if(!c)throw new Error('Campaign not found');
+ const pins={...pinnedFields(c),...pinnedFields(raw)};
+ const previousContract=normalizeGoalContract(c);
+ const scientific=JSON.stringify([previousContract.objectives,previousContract.constraints,previousContract.selectionStrategy,previousContract.scope,pinnedFields(c)])!==JSON.stringify([contract.objectives,contract.constraints,contract.selectionStrategy,contract.scope,pins])||(raw.contractId!=null&&raw.contractId!==c.contractId);
+ if(scientific&&input.trials.some(t=>t.campaign===id)){
+   const version=(c.contractVersion||1)+1,baseId=`${id}-v${version}-${now}`;
+   let forkId=baseId,suffix=1;while(input.campaigns.some(item=>item.id===forkId))forkId=`${baseId}-${suffix++}`;
+   const nextCampaign=createResearchCampaign({...contract,...pins,contractId:`demo-${forkId}-contract-v${version}`},{id:forkId,now});
+   nextCampaign.parentCampaignId=id;nextCampaign.parentContractId=c.contractId;nextCampaign.contractVersion=version;
+   const state=addResearchCampaign(input,nextCampaign,now);return{state,campaign:state.campaigns.find(item=>item.id===forkId),forked:true};
+ }
+ const next=clone(input),target=next.campaigns.find(c=>c.id===id);
+ if(next.trials.some(t=>t.campaign===id&&isActiveTrial(t)))throw new Error('Pause admissions and let active trials finish before changing the contract.');
+ Object.assign(target,contract,pins,{optimization:contract,maxTrials:contract.stop.maxIterations,budget:contract.stop.budgetUsd,metric:primaryObjective(contract).label});
+ for(const goal of contract.objectives)if(!Number.isFinite(target.baselineMetrics?.[goal.metric]))target.baselineMetrics={...target.baselineMetrics,[goal.metric]:goal.target!=null?(goal.direction==='minimize'?goal.target*1.4:goal.target*.7):1};
+ if(scientific){target.contractVersion=(c.contractVersion||1)+1;target.parentContractId=c.contractId;target.contractId=raw.contractId||`demo-${id}-contract-v${target.contractVersion}`;target.noImprovementTrials=0;}
+ const previousAgents=next.agents||[];next.agents=[...previousAgents.filter(a=>a.campaign!==id),...fleetFor(target).map(agent=>({...agent,completed:previousAgents.find(a=>a.id===agent.id)?.completed||0,leaseEpoch:target.execution.epoch}))];
+ recomputeCampaign(next,target);const reason=stopReason(next,target,now);if(reason){target.execution.enabled=false;target.execution.stopReason=reason;target.status='completed';}
+ appendEvent(next,target,'campaign.configured','Campaign settings updated','Goals, stop rules, and swarm limits are inspectable',null,now);return{state:next,campaign:target,forked:false};
+}

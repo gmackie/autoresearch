@@ -1,0 +1,36 @@
+.goal-priority-summary{background:var(--surface,#fff);border:1px solid var(--line,#e3e6e9);border-radius:12px;padding:18px 20px;margin:0 0 20px;color:var(--text,#25292e);min-width:0}
+.goal-priority-summary>header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px}
+.goal-priority-summary h2{font-size:16px;font-weight:650;margin:0;letter-spacing:-.2px}
+.goal-priority-actions{display:flex;align-items:center;gap:14px;font-size:14px;min-width:0}
+.goal-priority-actions>span{color:#626a75}
+.goal-priority-actions button{color:#a94b13;border:0;background:transparent;padding:6px 0;cursor:pointer;font:inherit;white-space:nowrap;min-height:32px}
+.goal-priority-column-labels,.goal-priority-item{display:grid;grid-template-columns:minmax(145px,.8fr) minmax(0,2fr) minmax(90px,.65fr);gap:12px;align-items:center}
+.goal-priority-column-labels{padding:0 0 8px;font-size:14px;color:#69717b}
+.goal-priority-column-labels>span:last-child{text-align:right}
+.goal-priority-grid{list-style:none;display:grid;gap:0;margin:0;padding:0}
+.goal-priority-item{border-top:1px solid var(--line,#e3e6e9);padding:12px 0;min-width:0}
+.goal-priority-0{--rank-color:#ba571b;--rank-bg:#fff0e4}.goal-priority-1{--rank-color:#42658b;--rank-bg:#eef4fa}.goal-priority-2{--rank-color:#76548d;--rank-bg:#f4eff8}.goal-priority-3{--rank-color:#417d6a;--rank-bg:#edf6f1}
+.goal-priority-rank{display:flex;align-items:center;gap:9px;font-size:14px;min-width:0}
+.goal-priority-rank>span{display:grid;place-items:center;width:24px;height:24px;flex-shrink:0;border-radius:6px;background:var(--rank-bg);color:var(--rank-color);font-size:14px;font-weight:650}
+.goal-priority-rank>strong{font-weight:550}
+.goal-priority-name{display:flex;align-items:center;justify-content:space-between;gap:12px;min-width:0}
+.goal-priority-name h3{font-size:16px;line-height:1.45;margin:0;font-weight:550;letter-spacing:-.15px;overflow-wrap:anywhere}
+.goal-priority-name>span{font-size:14px;color:#69717b;white-space:nowrap}
+.goal-priority-value{text-align:right;font-size:16px;min-width:0}
+.goal-priority-value>span{display:none;color:#69717b;font-size:14px}
+.goal-priority-value>strong{font-weight:650;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.goal-priority-details{border-top:1px solid var(--line,#e3e6e9);margin-top:1px;padding-top:5px}
+.goal-priority-details summary{font-size:14px;line-height:1.5;color:#626a75;cursor:pointer;padding:9px 0 2px;min-height:32px}
+.goal-priority-details[open] summary{color:#2f3741}
+.goal-priority-details p{font-size:16px;line-height:1.55;color:#626a75;margin:12px 0}
+.goal-priority-details dl{display:grid;gap:12px;margin:0 0 4px}
+.goal-priority-details dl>div{display:grid;grid-template-columns:minmax(150px,1fr) minmax(0,1.5fr);gap:12px}
+.goal-priority-details dt{font-size:14px;font-weight:550}
+.goal-priority-details dd{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin:0;color:#626a75;font-size:14px}
+.goal-priority-details code{font-size:13px;overflow-wrap:anywhere}
+.goal-priority-details dd>span{text-align:right;flex-shrink:0}
+.goal-selection-note{border:1px solid var(--line,#e3e6e9);border-left:3px solid #6e86a0;border-radius:7px;padding:12px 14px;margin:14px 0;background:#f8f9fa}
+.goal-selection-note>strong{font-size:14px;font-weight:650}.goal-selection-note>p{font-size:16px;color:#626d78;line-height:1.55;margin:5px 0 0}
+.goal-selection-better{border-left-color:#478d70}.goal-selection-worse,.goal-selection-blocked{border-left-color:#bb6555}
+@media(max-width:1100px){.goal-priority-name{display:block}.goal-priority-name>span{display:block;margin-top:2px}}
+@media(max-width:600px){.goal-priority-summary{padding:16px}.goal-priority-summary>header{align-items:flex-start;flex-wrap:wrap;gap:6px}.goal-priority-actions{width:100%;justify-content:space-between}.goal-priority-column-labels{display:none}.goal-priority-item{grid-template-columns:minmax(0,1fr) auto;gap:6px 10px;padding:13px 0}.goal-priority-rank{grid-column:1}.goal-priority-name{grid-column:1;grid-row:2;padding-left:33px}.goal-priority-name h3{font-size:16px}.goal-priority-value{grid-column:2;grid-row:1/3;align-self:center;max-width:100px}.goal-priority-value>span{display:block;margin-bottom:3px}.goal-priority-details dl>div{grid-template-columns:1fr;gap:4px}.goal-priority-details dd{flex-wrap:wrap}.goal-priority-details dd>span{text-align:left}}

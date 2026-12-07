@@ -1,5 +1,15 @@
 # autoresearch
 
+## Research workspace
+
+The standalone UI and Cloudflare coordination prototype live in **[apps/research-workspace](apps/research-workspace)**. It supports ranked goals (primary through quaternary and beyond), custom goals and guardrails, optional iteration caps, swarm configuration, live experiment monitoring, and research evidence views. CampaignDO and TrialDO coordination is implemented; agent execution and measurements are currently simulated.
+
+Start with the [workspace README](apps/research-workspace/README.md), [detailed implementation plan](apps/research-workspace/docs/IMPLEMENTATION-PLAN.md), and [verification and closeout record](apps/research-workspace/docs/CLOSEOUT.md). The [production checklist](apps/research-workspace/docs/PRODUCTION-CHECKLIST.md) covers reproducible checks and deployment boundaries.
+
+The original training project continues below and in the repository root.
+
+---
+
 ![teaser](progress.png)
 
 *One day, frontier AI research used to be done by meat computers in between eating, sleeping, having other fun, and synchronizing once in a while using sound wave interconnect in the ritual of "group meeting". That era is long gone. Research is now entirely the domain of autonomous swarms of AI agents running across compute cluster megastructures in the skies. The agents claim that we are now in the 10,205th generation of the code base, in any case no one could tell if that's right or wrong as the "code" is now a self-modifying binary that has grown beyond human comprehension. This repo is the story of how it all began. -@karpathy, March 2026*.
