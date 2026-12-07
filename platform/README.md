@@ -2,9 +2,19 @@
 
 A private Cloudflare application for repeatable eval campaigns and bounded improvement experiments. The TypeScript platform lives beside the existing Python nanochat/Autolab work on `kev-idea-ranking`; it does not replace the shared Autolab engine.
 
+## Standalone prototype and connected runtime
+
+The default root UI is now a standalone **Autoresearch** research workspace, separate from Atlas and ADLC/bob. It provides six navigable pages: **Overview, Campaigns, Eval suites, Compare, Runs & traces, and Connections**. Campaign and trace workspaces support two-pane desktop/tablet layouts and list/detail navigation on mobile.
+
+The prototype uses clearly labeled sample data. Its four-step campaign wizard covers **Objective, Evaluation, Search & budget, and Review**; it creates a local draft. Sample playback, campaign controls, suite revisions, connection setup previews, and reset operate only on browser-local state. These interactions do not call a model, live evaluator, Braintrust export, or deployment endpoint. Connection forms save nonsecret preview fields and never request API credentials.
+
+The existing connected runtime console is still available at **`/?mode=live#campaigns`**, linked from the prototype. It reads real campaign records from the authenticated API. Both modes retain the same production owner-only access policy and Worker JWT checks. The new default UI does not change deployment authority or expose a public preview.
+
+See [UI behavior and the interaction review checklist](../docs/ui.md) for page details, local storage semantics, and verification limits. Browser visual verification is currently blocked; TypeScript, build, semantic, and server-rendering checks are part of the prototype validation pass, with outcomes recorded separately in the release record.
+
 ## What runs today
 
-The complete Atlas **development fixture** path runs through HTTP or MCP → Effect service → SQLite Durable Object → durable outbox → Queue → Workflow → trusted fixture evaluator → immutable R2 evidence → incumbent selection and D1 projection. The React/Kumo console displays actual records from the same API. A search win, independent confirmation, and release are separate states.
+The complete Atlas **development fixture** path runs through HTTP or MCP → Effect service → SQLite Durable Object → durable outbox → Queue → Workflow → trusted fixture evaluator → immutable R2 evidence → incumbent selection and D1 projection. The connected React/Kumo runtime console displays actual records from the same API. A search win, independent confirmation, and release are separate states.
 
 The five fixed policies solve 2, 3, 4, 5, and 8 of eight synthetic cases. This is a plumbing and regression pilot, not a measured improvement to the live Atlas agent. No model provider is called. Timing uses simulated tool-call units; zero recorded provider spend does not include unreconciled hosted Cloudflare charges.
 
@@ -21,11 +31,11 @@ npm run check
 npm run dev
 ```
 
-Open `http://127.0.0.1:8787`. Create an Atlas fixture campaign with up to five trials and start it. Local state persists in `.cloudflare/local`. Development authentication is enabled only by the local runtime script, only for loopback hosts; production configuration never enables it.
+Open `http://127.0.0.1:8787/` for the embedded standalone prototype. Open `http://127.0.0.1:8787/?mode=live#campaigns` to create an actual Atlas fixture campaign with up to five trials and start it. Worker state persists in `.cloudflare/local`; prototype state is stored separately in the browser. Development authentication is enabled only by the local runtime script, only for loopback hosts; production configuration never enables it.
 
 `npm run check` runs strict TypeScript, domain/adapter/unit tests, UI semantic tests, production bundling, native Workerd coordinator tests and the full queue/Workflow/R2/MCP smoke test. `npm run types` regenerates Cloudflare binding types. The isolated fixture CLI is `npm run pilot`.
 
-For frontend iteration, run `npm run dev:web` alongside the local backend. Rebuild the production bundle before using `npm run dev` to inspect the embedded production UI.
+For frontend iteration, `npm run dev:web` serves the standalone sample prototype on port **5173** without requiring the backend. Start the local backend as well when using `http://127.0.0.1:5173/?mode=live#campaigns`; Vite proxies its API requests to port 8787. Rebuild with `npm run build` before using `npm run dev` to inspect the embedded production UI.
 
 ## Durable boundaries
 
@@ -82,6 +92,6 @@ Release from a clean Git revision. The build records whether its checkout was di
 
 ## Existing tools and next live steps
 
-Read [integration contracts](../docs/integrations.md), [domain invariants](../docs/domain.md), and [UI behavior](../docs/ui.md). The GEPA Python bridge is pinned by package hash and includes a real credential-free optimizer smoke. Promptfoo is pinned with a separate npm lock and exercised against its actual echo provider. Braintrust HTTP and signed Verify/Branchline transports have contract and negative tests; live accounts/issuers have not been contacted without credentials.
+Read [integration contracts](../docs/integrations.md), [domain invariants](../docs/domain.md), and [UI behavior](../docs/ui.md). The GEPA Python bridge is pinned by package hash and includes a real credential-free optimizer smoke. Promptfoo is pinned with a separate npm lock and exercised against its actual echo provider. Braintrust HTTP and signed Verify/Flightdeck handoff contracts have contract and negative tests; the delivery adapter retains its earlier `branchline.ts` source filename. Live accounts/issuers have not been contacted without credentials.
 
-The remaining live rollout work is explicit: register a Nathan resource if replacing Access; provide Braintrust project credentials; connect a budgeted model gateway and isolated executor; expose live Atlas tasks; establish independent Verify suite/signing authority; and connect the Branchline/Flightdeck artifact and clearance endpoint. Extend the same contracts to ADLC handoffs and shadow test selection after a live task family is available. An optimizer's internal best score never authorizes release.
+The remaining live rollout work is explicit: register a Nathan resource if replacing Access; provide Braintrust project credentials; connect a budgeted model gateway and isolated executor; expose live Atlas tasks; establish independent Verify suite/signing authority; and connect the Flightdeck artifact and clearance endpoint. Extend the same contracts to ADLC handoffs and shadow test selection after a live task family is available. An optimizer's internal best score never authorizes release.

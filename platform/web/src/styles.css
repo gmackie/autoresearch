@@ -2606,3 +2606,43 @@ summary:focus-visible,
   max-width: 160px;
   overflow-wrap: anywhere;
 }
+
+.pr-live-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 9px 20px;
+  background: #f1f4ee;
+  border-bottom: 1px solid #d9e2d3;
+  color: #596b51;
+  font-size: 11px;
+}
+.pr-live-banner a {
+  font-weight: 550;
+  color: #687650;
+}
+.pr-live-banner a:hover {
+  text-decoration: underline;
+}
+@media (max-width: 600px) {
+  .pr-live-banner {
+    font-size: 10px;
+    align-items: flex-start;
+    padding: 9px 14px;
+  }
+  .pr-live-banner > span {
+    max-width: 130px;
+  }
+  .pr-live-banner > a {
+    text-align: right;
+  }
+}
+.workspace-loading {
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  color: #647185;
+  font-size: 13px;
+  background: #f7f8fa;
+}
