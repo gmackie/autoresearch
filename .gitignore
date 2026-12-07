@@ -21,3 +21,13 @@ dev/
 
 # Results file
 results.tsv
+
+# Cloudflare eval control plane
+node_modules/
+.cloudflare/
+.wrangler/
+.dev.vars*
+.env*
+!.env.example
+playwright-report/
+test-results/

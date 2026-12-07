@@ -1,0 +1,17 @@
+{
+  "description": "Autoresearch adapter smoke; deterministic echo, zero provider calls",
+  "prompts": ["{{query}}"],
+  "providers": ["echo"],
+  "tests": [
+    {
+      "vars": { "query": "Atlas canonical owner" },
+      "metadata": { "autoresearchCaseId": "fixture-pass" },
+      "assert": [{ "type": "contains", "value": "canonical" }]
+    },
+    {
+      "vars": { "query": "Unknown owner" },
+      "metadata": { "autoresearchCaseId": "fixture-fail" },
+      "assert": [{ "type": "contains", "value": "canonical" }]
+    }
+  ]
+}

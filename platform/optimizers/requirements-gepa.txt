@@ -1,0 +1,4 @@
+# GEPA release 0.1.4. No provider SDKs: all evaluations and proposals go through supervisor RPC.
+# SHA256 from https://pypi.org/pypi/gepa/0.1.4/json; source tag 8b0ce6cd99a234f6b74daf37558a2ac0ce18f975.
+gepa==0.1.4 \
+    --hash=sha256:12b971039599625c156d2231f6d72a29c31a22e9c237689459b5f1a3c353f532
