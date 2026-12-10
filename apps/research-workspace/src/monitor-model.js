@@ -15,7 +15,7 @@ const positiveCap = value => Number.isSafeInteger(value) && value > 0 ? value : 
 
 export function monitorStatusLabel(status) {
   const names = {
-    ready:'Ready', prepared:'Prepared', running:'Running', draining:'Finishing trials',
+    ready:'Ready', prepared:'Prepared', review:'In review', running:'Running', draining:'Finishing trials',
     paused:'Paused', completed:'Completed', stopped:'Stopped', stopping:'Stopping',
     sealed:'Holdout sealed', validating:'Validating', validated:'Validated',
     approved:'Approved', 'handoff-pending':'Handoff pending', delivered:'Delivered',

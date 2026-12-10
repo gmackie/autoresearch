@@ -1,0 +1,31 @@
+name: Research workspace verification
+on:
+  push:
+    branches: [master, feat/realtime-experiment-monitor]
+    paths:
+      - "apps/research-workspace/**"
+      - ".github/workflows/research-workspace.yml"
+  pull_request:
+    paths:
+      - "apps/research-workspace/**"
+      - ".github/workflows/research-workspace.yml"
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: apps/research-workspace
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: apps/research-workspace/package-lock.json
+      - name: Install pinned dependencies
+        run: npm ci
+      - name: Build and verify scientific contracts, monitor, UI, isolation and recovery
+        run: npm run check:all

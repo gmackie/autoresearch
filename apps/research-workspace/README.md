@@ -6,6 +6,12 @@ The workspace supports **actual repository code experiments**, deterministic ret
 
 It also supports **twelve frontend, backend, full-stack and custom repository experiment recipes**, with durable plans and JSON exports. Six search methods execute over both retrieval configurations and finite repository file alternatives. Browser, package/shell, database and additional-language evaluators remain extensions; their recipe exports retain `executionStatus: not-executed`.
 
+## Live experiment monitoring
+
+Open **Live monitor** from the workspace navigation (or **Watch live** on the dashboard) for a single realtime view of retrieval/agent experiments and repository runs. It shows actual running searches, in-flight trial counts, versioned goal results, iteration admission, failed or blocked states, recent activity, stream connection health, and last observed refresh timestamps. Click a run to inspect it and open its full live evidence view. Filtering and the selected inspector work at phone and tablet widths.
+
+The workspace WebSocket supplies committed updates. Repository projections use an authorized bounded index refresh triggered by that stream, with a 15-second fallback. There are no fabricated running experiments, and locally archived demo data is not displayed as a live fleet. [Realtime monitor contract and recovery](docs/MONITORING.md) describes freshness, data authority and operating limits.
+
 ## Run a repository experiment
 
 Open **Repositories**, load the runnable example or import an execution input, and prepare the pinned source and evaluation bundle. Run its baseline, start the bounded search, inspect each candidate's evidence, then validate the exact selection on separate held-out cases. An owner or admin can approve passed validation and request an immutable Runway preview handoff. Missing receiver configuration produces a durable blocked intent.
@@ -26,7 +32,7 @@ Use the Source import panel for a complete native acquisition export, raw Git co
 
 ## Product experience
 
-Dashboard, Experiments, Repositories and Reviews form the main navigation. A selected retrieval experiment shares Monitor, Results and Candidates; Repositories provides preparation, execution stages, candidate inspection and exact evidence detail. The editor groups Goals, Guardrails, Limits and Search and saves from any tab. Advanced details expand on demand. Project, code & deployment links a KanBanger project, an immutable Source revision, and a Runway plan or deployment. References survive drafts, evidence, and agent handoffs; live catalogs remain explicitly unconnected.
+Dashboard, Live monitor, Experiments, Repositories and Reviews form the main navigation. A selected retrieval experiment shares Monitor, Results and Candidates; Repositories provides preparation, execution stages, candidate inspection and exact evidence detail. The editor groups Goals, Guardrails, Limits and Search and saves from any tab. Advanced details expand on demand. Project, code & deployment links a KanBanger project, an immutable Source revision, and a Runway plan or deployment. References survive drafts, evidence, and agent handoffs; live catalogs remain explicitly unconnected.
 
 Primary, secondary, tertiary and quaternary goals are visible and reorderable; additional goals are supported up to sixteen. Ordered priorities compare exact values in order, so a lower goal decides only after higher goals tie. Primary-only and Pareto modes remain distinct. Optional targets do not imply weights or tolerances. [Ranked goal semantics](docs/RANKED-GOALS.md) explain selection and versioning.
 
