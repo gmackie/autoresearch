@@ -27,6 +27,7 @@ function fixtureApi() {
     calls.push({ path, body });
     if (path === '/workspace') return { ok: true, workspace: { id: 'workspace', role: 'owner' }, state };
     if (path === '/runtime') return { ok: true, runner: 'mixed', workspace: true };
+    if (path.startsWith('/repository/')) return { ok: true, admissionOnly: path.endsWith('/actions'), run: { id: 'repo-run', status: 'prepared' }, path, body };
     if (path === '/paradigms') return { ok:true, search:{methods:[{id:'greedy'},{id:'best-of-n'}]}, repositoryPlans:{status:'runner-required',supportsExecution:false}, recipes:[{id:'frontend-performance',kind:'frontend'}] };
     if (path === '/workspace/audit') return { ok: true, events: [{ id: 'audit-1' }] };
     if (path === '/workspace/commands') return { ok: true, command: body };
@@ -92,6 +93,61 @@ test('repository paradigm discovery is read-only and exposes evaluator readiness
  assert.equal(forged.error.code,-32602);assert.equal(fixture.calls.length,1);
 });
 
+test('repository tools dispatch explicit preparation, source verification and durable reads', async () => {
+  const fixture = fixtureApi();
+  const cases = [
+    ['research_repository_capabilities', {}, '/repository/capabilities'],
+    ['research_repository_example', {}, '/repository/example'],
+    ['research_repository_source_snapshot', { input: { acquisition: {}, rawCommit: {}, files: [] } }, '/repository/source-acquisition'],
+    ['research_repository_list', {}, '/repository/runs'],
+    ['research_repository_create', { name: 'Protocol fixture', input: { definition: {}, source: {} }, idempotencyKey: 'prepare-once' }, '/repository/runs'],
+    ['research_repository_get', { runId: 'repo-run' }, '/repository/runs/repo-run'],
+    ['research_repository_evidence', { runId: 'repo-run', candidateId: 'candidate-1' }, '/repository/runs/repo-run/trials/candidate-1'],
+    ['research_repository_events', { runId: 'repo-run', cursor: 256 }, '/repository/runs/repo-run/events?cursor=256'],
+  ];
+  for (const [name, args, path] of cases) {
+    const response = await rpc(message('tools/call', { name, arguments: args }), fixture);
+    assert.equal(response.result.isError, false); assert.equal(fixture.calls.at(-1).path, path);
+  }
+  assert.deepEqual(fixture.calls[2].body, cases[2][1].input);
+  assert.deepEqual(fixture.calls[4].body, cases[4][1]);
+  assert.equal(fixture.calls.filter(call => call.path.endsWith('/actions')).length, 0);
+});
+
+test('repository actions return admission and require exact candidate identities', async () => {
+  const fixture = fixtureApi();
+  for (const action of ['baseline', 'start', 'pause', 'stop', 'validate', 'approve', 'handoff']) {
+    const args = { runId: 'repo-run', action, idempotencyKey: `intent-${action}`, ...(['validate', 'approve', 'handoff'].includes(action) ? { candidateId: 'candidate-1' } : {}) };
+    const response = await rpc(message('tools/call', { name: 'research_repository_action', arguments: args }, tasksExtension), fixture);
+    assert.equal(response.result.resultType, 'complete'); assert.equal(response.result.structuredContent.admissionOnly, true);
+    assert.equal(response.result.taskId, undefined); assert.equal(fixture.calls.at(-1).body.action, action);
+    assert.equal(fixture.calls.at(-1).body.idempotencyKey, args.idempotencyKey);
+  }
+  const count = fixture.calls.length;
+  for (const args of [
+    { runId: 'repo-run', action: 'validate', idempotencyKey: 'missing-candidate' },
+    { runId: '../escape', action: 'start', idempotencyKey: 'bad-path' },
+    { runId: 'repo-run', action: 'start', actor: 'forged', idempotencyKey: 'bad-actor' },
+  ]) assert.equal((await rpc(message('tools/call', { name: 'research_repository_action', arguments: args }), fixture)).error.code, -32602);
+  assert.equal((await rpc(message('tools/call', { name: 'research_repository_events', arguments: { runId: 'repo-run', cursor: -1 } }), fixture)).error.code, -32602);
+  assert.equal(fixture.calls.length, count);
+});
+
+test('repository resources use authorized scoped paths and reject traversal', async () => {
+  const fixture = fixtureApi();
+  for (const [uri, path] of [
+    ['research://repositories', '/repository/runs'],
+    ['research://repository/repo-run', '/repository/runs/repo-run'],
+    ['research://repository-trial/repo-run/candidate-1', '/repository/runs/repo-run/trials/candidate-1'],
+  ]) {
+    const response = await rpc(message('resources/read', { uri }), fixture);
+    assert.equal(JSON.parse(response.result.contents[0].text).path, path);
+  }
+  const count = fixture.calls.length;
+  const rejected = await rpc(message('resources/read', { uri: 'research://repository-trial/repo-run/../private' }), fixture);
+  assert.equal(rejected.error.code, -32602); assert.equal(fixture.calls.length, count);
+});
+
 test('tool reads and resources use the same authoritative API', async () => {
   const fixture = fixtureApi();
   const tool = await rpc(message('tools/call', { name: 'research_get_contract', arguments: { campaignId: 'experiment' } }), fixture);
@@ -99,7 +155,7 @@ test('tool reads and resources use the same authoritative API', async () => {
   const resource = await rpc(message('resources/read', { uri: 'research://contract/experiment' }), fixture);
   assert.deepEqual(JSON.parse(resource.result.contents[0].text), tool.result.structuredContent);
   const list = await rpc(message('resources/list'), fixture);
-  assert.deepEqual(list.result.resources.map(row => row.uri), ['research://workspace', 'research://campaign/experiment']);
+  assert.deepEqual(list.result.resources.map(row => row.uri), ['research://workspace', 'research://repositories', 'research://campaign/experiment']);
   const rejected = await rpc(message('resources/read', { uri: 'https://untrusted.test/private' }), fixture);
   assert.equal(rejected.error.code, -32602);
 });
@@ -260,6 +316,22 @@ test('tool-level authorization failure is not reported as successful execution',
   const response = await rpc(message('tools/call', { name: 'research_control_search', arguments: { campaignId: 'experiment', action: 'start', idempotencyKey: 'readonly' } }), fixture);
   assert.equal(response.result.resultType, 'complete'); assert.equal(response.result.isError, true);
   assert.match(response.result.structuredContent.error, /cannot write/);
+});
+
+test('repository MCP event cursors stay on the fixed authenticated upstream', async () => {
+  const handler = createHandler({}), env = { RESEARCH_BACKEND_ORIGIN: 'https://backend.test', RESEARCH_SERVICE_TOKEN: 'test-credential-not-a-real-secret-0000000' };
+  const originalFetch = globalThis.fetch, forwarded = [];
+  globalThis.fetch = async (url, init) => { forwarded.push({ url: String(url), ...init }); return Response.json({ ok: true, events: [], cursor: 256, latest: 300, hasMore: true }); };
+  try {
+    const body = message('tools/call', { name: 'research_repository_events', arguments: { runId: 'repo-run', cursor: 256 } });
+    const response = await handler.fetch(request(body, { 'oai-authenticated-user-id': 'verified-user' }), env);
+    assert.equal(response.status, 200); assert.equal((await response.json()).result.structuredContent.hasMore, true);
+    assert.equal(forwarded[0].url, 'https://backend.test/api/repository/runs/repo-run/events?cursor=256');
+    assert.equal(forwarded[0].headers.get('x-research-actor'), 'verified-user'); assert.equal(forwarded[0].redirect, 'manual');
+    const bad = message('tools/call', { name: 'research_repository_events', arguments: { runId: 'repo-run', cursor: '256&url=https://untrusted.test' } });
+    assert.equal((await (await handler.fetch(request(bad, { 'oai-authenticated-user-id': 'verified-user' }), env)).json()).error.code, -32602);
+    assert.equal(forwarded.length, 1);
+  } finally { globalThis.fetch = originalFetch; }
 });
 
 test('terminal tool failures use completed task plus isError as allowed by the extension', async () => {

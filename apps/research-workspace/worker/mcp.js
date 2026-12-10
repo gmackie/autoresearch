@@ -21,6 +21,9 @@ function validateArguments(args,schema){
 }
 function resourcePath(uri){
   if(uri==='research://workspace')return '/workspace';
+  if(uri==='research://repositories')return '/repository/runs';
+  let repository=/^research:\/\/repository\/([A-Za-z0-9_-]{1,80})$/.exec(uri||'');if(repository)return `/repository/runs/${repository[1]}`;
+  repository=/^research:\/\/repository-trial\/([A-Za-z0-9_-]{1,80})\/([A-Za-z0-9_-]{1,80})$/.exec(uri||'');if(repository)return `/repository/runs/${repository[1]}/trials/${repository[2]}`;
   let m=/^research:\/\/(campaign|contract|links)\/([A-Za-z0-9_-]{1,80})$/.exec(uri||'');
   if(m)return `/campaigns/${m[2]}${m[1]==='campaign'?'':'/'+m[1]}`;
   m=/^research:\/\/trial\/([A-Za-z0-9_-]{1,80})\/([A-Za-z0-9_-]{1,160})$/.exec(uri||'');
@@ -36,12 +39,22 @@ export function taskForTrial(campaignId,trial){
 async function getTask(id,api){const ids=parseTask(id);let value;try{value=await api(`/campaigns/${ids.campaignId}/trials/${ids.trialId}`);}catch(error){if(error.status===404)invalid('Unknown task.');throw error;}const trial=trialFrom(value,ids.trialId);if(!trial)invalid('Unknown task.');return taskForTrial(ids.campaignId,trial);}
 async function callTool(name,args,params,api){
   const definition=RESEARCH_TOOLS.find(t=>t.name===name);if(!definition)invalid('Unknown tool.');validateArguments(args,definition.inputSchema);
+  if(name==='research_repository_action'&&['validate','approve','handoff'].includes(args.action)&&!args.candidateId)invalid('This repository action requires candidateId.');
   const campaign=args.campaignId&&`/campaigns/${args.campaignId}`;
   const {idempotencyKey,...record}=args;
   switch(name){
     case 'research_workspace':return toolResult(await api('/workspace'));
     case 'research_capabilities':return toolResult(await api('/runtime'));
     case 'research_get_paradigms':return toolResult(await api('/paradigms'));
+    case 'research_repository_capabilities':return toolResult(await api('/repository/capabilities'));
+    case 'research_repository_example':return toolResult(await api('/repository/example'));
+    case 'research_repository_source_snapshot':return toolResult(await api('/repository/source-acquisition',args.input));
+    case 'research_repository_list':return toolResult(await api('/repository/runs'));
+    case 'research_repository_create':return toolResult(await api('/repository/runs',{name:args.name,input:args.input,idempotencyKey}));
+    case 'research_repository_get':return toolResult(await api(`/repository/runs/${args.runId}`));
+    case 'research_repository_action':return toolResult(await api(`/repository/runs/${args.runId}/actions`,{action:args.action,idempotencyKey,...(args.candidateId?{candidateId:args.candidateId}:{})}));
+    case 'research_repository_evidence':return toolResult(await api(`/repository/runs/${args.runId}/trials/${args.candidateId}`));
+    case 'research_repository_events':return toolResult(await api(`/repository/runs/${args.runId}/events${args.cursor===undefined?'':`?cursor=${args.cursor}`}`));
     case 'research_get_experiment':return toolResult(await api(campaign));
     case 'research_get_contract':return toolResult(await api(campaign+'/contract'));
     case 'research_get_system_links':return toolResult(await api(campaign+'/links'));
@@ -109,7 +122,7 @@ export async function handleMcp(message,request,{api,openStream}){
       case 'tools/list':return reply(complete({tools:RESEARCH_TOOLS}));
       case 'tools/call':try{return reply(await callTool(params.name,params.arguments||{},params,api));}catch(error){if(error instanceof RpcError)throw error;return reply(toolResult({error:error.message},true));}
       case 'resources/templates/list':return reply(complete({resourceTemplates:RESOURCE_TEMPLATES}));
-      case 'resources/list':{const snapshot=await api('/workspace');return reply(complete({resources:[{uri:'research://workspace',name:'workspace',mimeType:'application/json'},...(snapshot.state?.campaigns||[]).map(c=>({uri:`research://campaign/${c.id}`,name:c.name,mimeType:'application/json'}))]}));}
+      case 'resources/list':{const snapshot=await api('/workspace');return reply(complete({resources:[{uri:'research://workspace',name:'workspace',mimeType:'application/json'},{uri:'research://repositories',name:'repository-experiments',mimeType:'application/json'},...(snapshot.state?.campaigns||[]).map(c=>({uri:`research://campaign/${c.id}`,name:c.name,mimeType:'application/json'}))]}));}
       case 'resources/read':return reply(complete({contents:[{uri:params.uri,mimeType:'application/json',text:JSON.stringify(await api(resourcePath(params.uri)))}]}));
       case 'tasks/get':requireTasks(params);return reply(complete(await getTask(params.taskId,api)));
       case 'tasks/update':requireTasks(params);await getTask(params.taskId,api);return reply(complete());

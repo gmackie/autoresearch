@@ -83,12 +83,14 @@ A legacy `initialize` handshake advertises `2025-11-25` for older clients. The c
 | Human decisions | `research_request_review`, `research_record_review` |
 | Shared research records | `research_save_draft`, `research_save_dataset`, `research_annotate` |
 | Approved downstream handoff | `research_request_handoff`, `research_get_handoff`, `research_reconcile_handoff` |
+| Repository preparation and source verification | `research_repository_capabilities`, `research_repository_example`, `research_repository_source_snapshot`, `research_repository_create` |
+| Repository state and execution | `research_repository_list`, `research_repository_get`, `research_repository_action`, `research_repository_evidence`, `research_repository_events` |
 
 Mutating command tools require an `idempotencyKey`. Persist that key **before** sending the request and reuse it for the same operation after a timeout, connection loss or uncertain response. Do not create a new key merely because an acknowledgement was lost. An experiment creation uses its stable `campaignId` as the durable identity; retries must reuse that identity and definition. Admission still observes the campaign's iteration limit, concurrency, reservations, scientific contract and runner availability.
 
 `research_control_search` accepts `start`, `pause` or `stop`. Pause ends new admissions while current trials can finish. Stop fences and cancels active trials according to the engine's accounting rules. A single task cancellation is a separate operation and does not stop every lane.
 
-Tool execution errors such as a backend authorization denial are returned as a completed tool result with `isError: true`, not as successful work. Invalid arguments are JSON-RPC error `-32602`. Unknown methods are `-32601`. Requests require JSON, are bounded to 512 KiB at the Site proxy, and accept only allowlisted backend paths.
+Tool execution errors such as a backend authorization denial are returned as a completed tool result with `isError: true`, not as successful work. Invalid arguments are JSON-RPC error `-32602`. Unknown methods are `-32601`. MCP requests require JSON and are bounded to 3 MiB at the Site proxy. Legacy backend operations retain their narrower 512 KiB limits. Only allowlisted backend paths are accepted, with bounded event cursors kept on the fixed authenticated upstream.
 
 The catalog's capability and description fields do not establish that an external runner or downstream receiver has been configured. Read `research_capabilities`. The owned retrieval benchmark runs real deterministic measurements; the synthetic runner remains explicitly labeled. Reviews, approval records and handoff requests do not authorize a merge or production deployment. See [RUNNERS.md](RUNNERS.md), [SCIENTIFIC-CONTRACTS.md](SCIENTIFIC-CONTRACTS.md) and [DELIVERY.md](DELIVERY.md) for those boundaries.
 
@@ -98,9 +100,17 @@ The catalog's capability and description fields do not establish that an externa
 
 Save repository definitions with `research_save_draft`, using `definition.repository.schema: "autoresearch.repository-plan.v1"` and `runner.kind: "repository-plan"`. Commands are exact argv arrays, never executed by this endpoint. The workspace normalizes the top-level, `optimization`, and `optimizationContract` forms and rejects unknown nested fields. Incomplete pins and semantically unfinished plans can remain drafts.
 
-Optional `definition.search` uses `autoresearch.search-policy.v1` with `greedy`, `best-of-n`, `coordinate`, `random-search`, `random-restart`, or `beam`. Measured retrieval contracts pin its digest and trial assignments pin the actual search operator and admitted parent. A missing search field retains legacy behavior. A repository plan cannot be created as a measured retrieval campaign; arbitrary repo execution is unavailable. Simulation requires an explicit synthetic runner.
+Optional `definition.search` uses `autoresearch.search-policy.v1` with `greedy`, `best-of-n`, `coordinate`, `random-search`, `random-restart`, or `beam`. Measured contracts pin their policy and trial assignments pin the actual search operator and admitted parent. A missing search field retains legacy retrieval behavior. A repository plan cannot be created as a measured retrieval campaign. The separate repository tools execute only installed compatible profiles; the first profile runs one JavaScript module. Simulation requires an explicit synthetic runner.
 
 Completed best-of-N or coordinate trials may have `selectionPending: true`. Their measurements can be inspected, but holdout, review, and handoff operations reject them until the group resolves. Finishing the group or explicitly stopping the search resolves admitted evidence; a truncated comparison records its size and stop reason. The detailed recipes, schemas, and execution rollout are in [REPOSITORY-PARADIGMS.md](REPOSITORY-PARADIGMS.md).
+
+### Repository execution tools
+
+The catalog contains 29 tools. `research_repository_example` supplies a complete runnable input. `research_repository_source_snapshot` verifies a supplied native Source acquisition, raw commit and exact files; it does not fetch a provider or execute code. `research_repository_create` prepares the immutable input and requires an idempotency key; it does not start the baseline.
+
+`research_repository_action` admits `baseline`, `start`, `pause`, `stop`, `validate`, `approve` or `handoff`. The last three require `candidateId`. Approval requires an owner/admin and exact passed final validation. Runway handoff also requires exact pinned provider context. These tools return admission receipts, including when a client declares the tasks extension. Repository completion is observed through run state, evidence, retained events and resource subscriptions; the existing retrieval task handles are unchanged.
+
+Run snapshots are compact. `research_repository_evidence` loads the selected candidate's exact source/patch, command receipts, raw observations and final-validation evidence under the same workspace authorization. Expected fixture values are not returned. `research_repository_events` returns at most 256 retained events with `cursor` equal to the last returned event, `latest` equal to the current head, `hasMore`, and explicit `gap`/`reset` markers. Continue with the returned cursor; do not skip to `latest` while another page remains.
 
 ## Linked project, code, and deployment
 
@@ -121,6 +131,9 @@ Completed best-of-N or coordinate trials may have `selectionPending: true`. Thei
 | `research://contract/{campaignId}` | Immutable scientific contract and its content digest. |
 | `research://links/{campaignId}` | Saved KanBanger, Source, and Runway references, context digest, contract binding, and explicit verification/connection state. |
 | `research://trial/{campaignId}/{trialId}` | Candidate state, available evidence and authenticated execution receipt. |
+| `research://repositories` | Compact authorized repository experiment index. |
+| `research://repository/{runId}` | Current repository run, compact candidates, validation, approval and handoff state. |
+| `research://repository-trial/{runId}/{candidateId}` | Exact repository candidate, development evidence and independent validation evidence. |
 
 Workspace projections intentionally omit large case-level evidence. Read the trial resource for full evidence. Dataset manifests expose identities, split counts and digests; a contract resource is not a route to private held-out case inputs. Evidence from an explicitly authorized holdout evaluation is recorded separately from development evidence.
 

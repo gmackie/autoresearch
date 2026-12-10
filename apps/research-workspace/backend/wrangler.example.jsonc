@@ -10,18 +10,22 @@
   "rules": [{ "type": "ESModule", "globs": ["evaluators/*.mjs"], "fallthrough": true }],
   "compatibility_date": "2026-12-06",
   "workers_dev": true,
+  "worker_loaders": [{ "binding": "REPOSITORY_LOADER" }],
   "durable_objects": {
     "bindings": [
       { "name": "DELIVERIES", "class_name": "DeliveryDO" },
       { "name": "WORKSPACES", "class_name": "WorkspaceDO" },
       { "name": "CAMPAIGNS", "class_name": "CampaignDO" },
-      { "name": "TRIALS", "class_name": "TrialDO" }
+      { "name": "TRIALS", "class_name": "TrialDO" },
+      { "name": "REPOSITORY_CAMPAIGNS", "class_name": "RepositoryCampaignDO" },
+      { "name": "REPOSITORY_TRIALS", "class_name": "RepositoryTrialDO" }
     ]
   },
   "migrations": [
     { "tag": "v1", "new_sqlite_classes": ["CampaignDO", "TrialDO"] },
     { "tag": "v2", "new_sqlite_classes": ["WorkspaceDO"] },
-    { "tag": "v3", "new_sqlite_classes": ["DeliveryDO"] }
+    { "tag": "v3", "new_sqlite_classes": ["DeliveryDO"] },
+    { "tag": "v4", "new_sqlite_classes": ["RepositoryCampaignDO", "RepositoryTrialDO"] }
   ],
   "observability": {
     "enabled": true,

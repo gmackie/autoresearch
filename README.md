@@ -2,17 +2,34 @@
 
 ## Research workspace
 
-The standalone application in **[apps/research-workspace](apps/research-workspace)** runs measured retrieval hill climbs with primary through quaternary goals, optional iteration limits, hard guardrails, parallel and island search, live dashboards, reproducible evidence, and shared reviews. WorkspaceDO, CampaignDO, TrialDO and DeliveryDO persist workspace policy, experiment coordination, evaluations and approved delivery intents.
+The standalone application in **[apps/research-workspace](apps/research-workspace)** runs measured retrieval and bounded JavaScript repository research with primary through quaternary goals, optional iteration limits, hard guardrails, parallel and island search, live evidence, independent final validation, and exact reviews. It is a separate UI from Atlas and ADLC/Bob.
 
-Six search methods are implemented on the owned retrieval evaluator: greedy hill climbing, best of N, coordinate sweep, seeded random search, random restart, and continuous elitist beam search. Search policy and trial ancestry are pinned to evidence; unfinished comparison groups cannot advance to holdout or review. The UI separates the search method, winner selection and swarm topology.
+### Executable repository research
 
-Twelve recipes cover frontend performance, bundle size, accessibility and visual regression; backend latency, throughput, database queries and resource efficiency; fullstack journeys and performance; verification; and custom goals. They create durable, exportable plans with ordered objectives, hard constraints, command arguments, file boundaries and measurement requirements. **Arbitrary frontend/backend/fullstack repository code execution is not connected.** Repository plans report that limitation explicitly, and execution cannot silently fall back to a simulation.
+The **Repositories** workspace verifies complete Source snapshots, prepares an immutable experiment, measures its baseline, executes actual code alternatives in isolated Cloudflare Workers, compares results, and carries the exact validated candidate into review and a durable Runway preview intent. Setup exposes ranked goals, optional iteration limits, six search methods and swarm controls without editing JSON. Full receipts and artifacts load for the selected candidate; compact live updates remain bounded.
 
-Start with the [workspace README](apps/research-workspace/README.md), [repository paradigms and R1–R6 execution plan](apps/research-workspace/docs/REPOSITORY-PARADIGMS.md), [implementation status](apps/research-workspace/docs/IMPLEMENTATION-STATUS.md), [detailed P0–P7 plan](apps/research-workspace/docs/IMPLEMENTATION-PLAN.md), [KanBanger/Source/Runway integration plan](apps/research-workspace/docs/SYSTEM-LINKS.md), and [closeout record](apps/research-workspace/docs/CLOSEOUT.md). The [operating runbook](apps/research-workspace/docs/OPERATIONS.md) and [production checklist](apps/research-workspace/docs/PRODUCTION-CHECKLIST.md) document setup, verification, recovery and current limits. The [MCP server](apps/research-workspace/docs/MCP.md) exposes the same authorization boundary and a read-only paradigm catalog.
+Six methods execute over finite file alternatives and the owned retrieval domain: greedy hill climbing, best of N, coordinate sweep, seeded random search, random restart, and beam search. Comparison groups retain their parents and wait before selecting; search, winner selection and concurrency remain separate choices.
 
-Experiments pin KanBanger projects, Source repository revisions and Runway deployment/plan references, carrying their exact identities into contracts, evidence, forks and approved handoffs. Live provider catalogs remain reference-only until supported caller authorization is connected. External model runners and Source, Verify, open-approval and Runway receivers require configured service bindings and credentials; historical Flightdeck identities remain intact. The [immutable evaluator module](apps/research-workspace/docs/EVALUATOR-COMPATIBILITY.md) preserves existing measured contracts across application rebuilds. Local recovery checks are recorded separately from production scale, provider billing and disaster recovery gates.
+The first repository profile runs a single JavaScript module with independent required tests. A real Source-backed local qualification measured **237 → 115 gzip bytes** for a correct change and rejected an incorrect alternative with **five required-test failures**. These are exact module/workload results, not browser performance or whole-application benchmarks.
 
-The original training project continues below and in the repository root.
+Twelve frontend, backend, full-stack and custom recipes remain available as editable plans. Browser, shell/package, API-load, database and additional-language execution require their own installed profiles. A plan or custom metric label does not create an evaluator.
+
+### Durable authority and integrations
+
+WorkspaceDO owns access and discovery. CampaignDO/TrialDO retain the retrieval execution path. RepositoryCampaignDO/RepositoryTrialDO own repository preparation, search and isolated assignments. DeliveryDO owns approved handoff identity and recovery. The additive v4 migration preserves existing namespaces and historical evaluator artifacts.
+
+KanBanger project, Source repository and Runway plan/deployment identities are pinned separately. Source export import verifies bytes and Git identities; it does not grant provider access. Live project catalogs and the Runway receiver require configured authorization. Unavailable delivery remains visibly blocked. Improved research results do not automatically merge code or deploy production.
+
+The private Site exposes a 29-tool MCP implementation with shared authorization, repository resources/events, retrieval trial tasks and live subscriptions. The committed source includes isolation, recovery, integrity, UI and protocol tests plus the detailed plan and observed qualification.
+
+- [Current implementation and remaining gates](apps/research-workspace/docs/IMPLEMENTATION-STATUS.md)
+- [Repository execution contract and operations](apps/research-workspace/docs/REPOSITORY-EXECUTION.md)
+- [Actual Source qualification](apps/research-workspace/docs/REPOSITORY-QUALIFICATION.md)
+- [Recipes, search methods and R1–R6 plan](apps/research-workspace/docs/REPOSITORY-PARADIGMS.md)
+- [Release record](docs/research-workspace-release-2026-12-10.md)
+- [Portable deployment guide](apps/research-workspace/docs/DEPLOYMENT-PORTABLE.md)
+
+From `apps/research-workspace`, use Node 24 and run `npm ci` followed by `npm run check:all`. The original training project and its instructions remain below.
 
 ---
 

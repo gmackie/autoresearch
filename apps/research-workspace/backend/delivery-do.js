@@ -1,9 +1,9 @@
 import { DurableObject } from 'cloudflare:workers';
-import { createDeliveryIntent, DeliveryError, DELIVERY_INTENT_SCHEMA, deliveryConfiguration, discoverDeliveryCapabilities, reconcileDelivery, submitDelivery, verifyDeliveryIntent } from './delivery.js';
+import { createDeliveryIntent, DeliveryError, DELIVERY_INTENT_SCHEMA, MAX_DELIVERY_INTENT_BYTES, deliveryConfiguration, discoverDeliveryCapabilities, reconcileDelivery, submitDelivery, verifyDeliveryIntent } from './delivery.js';
 import { internalRequest, workspaceName } from './auth.js';
 
 const TERMINAL = new Set(['succeeded', 'failed', 'cancelled']);
-const MAX_BODY = 128 * 1024;
+const MAX_BODY = MAX_DELIVERY_INTENT_BYTES;
 const LEASE_MS = 30000;
 const MAX_POLLS = 12;
 const reply = (body, status = 200) => Response.json(body, { status, headers: { 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' } });
@@ -28,7 +28,7 @@ export class DeliveryDO extends DurableObject {
   write(key, value) { this.sql.exec('INSERT INTO delivery_documents(key,body) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET body=excluded.body', key, JSON.stringify(value)); }
   publicState(state = this.read('state')) {
     if (!state) throw new DeliveryError('Handoff not found.', { status: 404 });
-    return { id: state.intent.id, workspaceId: state.intent.workspaceId, campaignId: state.intent.campaignId, trialId: state.intent.trialId, actor: state.intent.actor, target: state.intent.target, action: state.intent.action, candidateDigest: state.intent.candidateDigest, contractDigest: state.intent.contractDigest, evidenceDigest: state.intent.evidenceDigest, intentDigest: state.intent.digest, ...(state.intent.systemLinks ? { systemLinks: state.intent.systemLinks, systemLinksDigest: state.intent.systemLinksDigest } : {}), reviewId: state.intent.authorization.reviewId, status: state.status, reason: state.reason || null, receipt: state.receipt || null, dispatchAttempted: state.dispatchAttempted, pollAttempts: state.pollAttempts, createdAt: state.createdAt, updatedAt: state.updatedAt, cursor: state.cursor, productionDeployAuthorized: false };
+    return { id: state.intent.id, workspaceId: state.intent.workspaceId, campaignId: state.intent.campaignId, trialId: state.intent.trialId, actor: state.intent.actor, target: state.intent.target, action: state.intent.action, candidateDigest: state.intent.candidateDigest, contractDigest: state.intent.contractDigest, evidenceDigest: state.intent.evidenceDigest, ...(state.intent.validationDigest ? { validationDigest: state.intent.validationDigest } : {}), intentDigest: state.intent.digest, ...(state.intent.systemLinks ? { systemLinks: state.intent.systemLinks, systemLinksDigest: state.intent.systemLinksDigest } : {}), reviewId: state.intent.authorization.reviewId, status: state.status, reason: state.reason || null, receipt: state.receipt || null, dispatchAttempted: state.dispatchAttempted, pollAttempts: state.pollAttempts, createdAt: state.createdAt, updatedAt: state.updatedAt, cursor: state.cursor, productionDeployAuthorized: false };
   }
   snapshot() { const state = this.read('state'); return { ok: true, handoff: this.publicState(state), cursor: state.cursor, events: this.sql.exec('SELECT body FROM delivery_events ORDER BY cursor DESC LIMIT 40').toArray().map(row => JSON.parse(row.body)) }; }
   persist(state, type, now = Date.now()) {

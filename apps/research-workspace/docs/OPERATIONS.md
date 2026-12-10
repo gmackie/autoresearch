@@ -22,8 +22,11 @@ Before backend publication, read the live Worker settings and namespace identiti
 | `v1` | `CampaignDO`, `TrialDO` | Keep existing namespace identities |
 | `v2` | `WorkspaceDO` | New per-workspace index, membership, records and event feed |
 | `v3` | `DeliveryDO` | New per-approved-handoff durable dispatch |
+| `v4` | `RepositoryCampaignDO`, `RepositoryTrialDO` | Separate repository contracts, search and isolated execution |
 
 For an existing deployment at `v1`, preserve the original two bindings and apply the `WorkspaceDO` and `DeliveryDO` additions through the supported migration API. Never recreate the old namespaces to make an upload succeed. A UI-only release does not require new Durable Object migrations.
+
+The repository release adds the v4 classes and `REPOSITORY_LOADER`. Preserve all four older namespace identities and the existing service secret. The repository implementation manifest is checked by `npm run build:backend`; changed evaluator dependencies require a reviewed new pin. Keep a rollback build that exports all six established classes. The old retrieval evaluator remains its own byte-identical module.
 
 New campaign/trial names include the authorized workspace ID. Legacy unscoped objects are not claimable by guessing an ID. Preserve their data and use an explicitly authorized, audited import/migration if it is needed. Browser fixture imports remain labeled synthetic. Imported terminal fixtures do not become real runner results.
 
@@ -70,6 +73,16 @@ Cancellation stops future scientific promotion, but it does not prove that exter
 ### Stalled handoff
 
 Read `/api/handoffs/:id` under the authorized workspace. `blocked` before dispatch generally means a missing binding, credential or capability. Configure the receiver and request reconciliation. `unknown` or `attention` after dispatch means inspect the exact downstream intent; the object polls status rather than blindly submitting again. A successful receipt must match all approved digests. A changed candidate needs a new review and intent.
+
+### Repository runs and assignments
+
+Use `/api/repository/runs/:id` for current state and `/trials/:candidateId` for full evidence. Run snapshots deliberately omit full receipts and artifacts. A trial's execution lease is at most 60 seconds and its admitted deadline at most five minutes including queueing. A timed-out/interrupted assignment becomes failed without automatic duplicate execution. Baseline retries are explicit and bounded; candidate failures remain inspectable. Cancelled final-validation jobs must not overwrite completed development evidence.
+
+Repository WebSockets recover a current authorized snapshot. Historical events are a separate paged read with 512 retained events and 256 per page. Continue from `cursor`; `latest` is informational. A gap requires accepting the current snapshot as the state authority. Existing connections recheck membership on delivery and ping.
+
+Preparation rejects inputs that expand beyond storage or assignment limits, including combined mutation variants. The bounds are 3 MiB encoded request/assignment JSON, 6 MiB per durable document, 2 MiB source, 128 candidates, eight active assignments and 200 repository runs per workspace. Full evidence is stored per candidate rather than copied into every campaign update. Oversized final evidence becomes an explicit failed execution. Delivery intents are bounded to 2 MiB. Do not raise these limits without measuring worst-case serialization and storage behavior.
+
+Repository approvals bind final-validation digests in addition to development evidence. Reconcile the persisted immutable handoff intent; a fresh actor or command key cannot replace it after an ambiguous acknowledgement. A mismatched delivery identity or a definitive 4xx admission error is recorded for attention instead of repeatedly resubmitting.
 
 ### Access revocation
 

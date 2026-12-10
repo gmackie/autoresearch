@@ -41,6 +41,8 @@ export class WorkspaceDO extends DurableObject {
     this.sql.exec('CREATE TABLE IF NOT EXISTS workspace_audit (cursor INTEGER PRIMARY KEY, body TEXT NOT NULL)');
     this.sql.exec('CREATE TABLE IF NOT EXISTS workspace_outbox (id TEXT PRIMARY KEY, body TEXT NOT NULL, due INTEGER NOT NULL, attempts INTEGER NOT NULL DEFAULT 0)');
     this.sql.exec('CREATE TABLE IF NOT EXISTS workspace_frames (cursor INTEGER PRIMARY KEY, body TEXT NOT NULL)');
+    this.sql.exec('CREATE TABLE IF NOT EXISTS workspace_repository_runs (id TEXT PRIMARY KEY,cursor INTEGER NOT NULL,body TEXT NOT NULL)');
+    this.sql.exec('CREATE TABLE IF NOT EXISTS workspace_repository_claims (id TEXT PRIMARY KEY,actor TEXT NOT NULL,created_at INTEGER NOT NULL)');
   }
   read(key) { const row = this.sql.exec('SELECT body FROM workspace_meta WHERE key = ?', key).toArray()[0]; return row ? JSON.parse(row.body) : null; }
   write(key, body) { this.sql.exec('INSERT INTO workspace_meta (key, body) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET body = excluded.body', key, JSON.stringify(body)); }
@@ -103,6 +105,7 @@ export class WorkspaceDO extends DurableObject {
     try {
       const url = new URL(request.url), actor = request.headers.get('x-research-actor');
       if (request.method === 'GET' && url.pathname === '/snapshot') return json(this.snapshot(actor));
+      if (request.method === 'GET' && url.pathname === '/repository-runs') { this.role(actor); return json({ ok: true, runs: this.sql.exec('SELECT body FROM workspace_repository_runs ORDER BY cursor DESC,id').toArray().map(row => JSON.parse(row.body)) }); }
       if (request.method === 'GET' && url.pathname === '/stream') return this.stream(request, actor);
       if (request.method === 'GET' && url.pathname === '/audit') {
         this.role(actor); const raw = Number(url.searchParams.get('after') || 0); if (!Number.isSafeInteger(raw) || raw < 0) fail(422, 'Invalid audit cursor.');
@@ -114,6 +117,26 @@ export class WorkspaceDO extends DurableObject {
       if (encoder.encode(JSON.stringify(body)).byteLength > 512 * 1024) fail(413, 'Workspace message is too large.');
       if (url.pathname === '/bootstrap') { this.bootstrap(body); return json(this.authorize(body.actor)); }
       if (url.pathname === '/authorize') return json(this.authorize(body.actor, body.required || 'viewer'));
+      if (url.pathname === '/reserve-repository') {
+        this.role(body.actor, 'editor'); safeId(body.id);
+        this.ctx.storage.transactionSync(() => {
+          if (this.sql.exec('SELECT id FROM workspace_repository_claims WHERE id=?', body.id).toArray().length) return;
+          if (this.sql.exec('SELECT COUNT(*) AS count FROM workspace_repository_claims').one().count >= 200) fail(409, 'Workspace repository experiment capacity reached.');
+          this.sql.exec('INSERT INTO workspace_repository_claims(id,actor,created_at) VALUES(?,?,?)', body.id, body.actor, Date.now());
+        }); return json({ ok: true });
+      }
+      if (url.pathname === '/repository-project') {
+        if (body.workspaceId !== this.read('workspace')?.id || !ID.test(body.run?.id || '') || !Number.isSafeInteger(body.cursor) || body.cursor < 1) fail(422, 'Invalid repository projection.');
+        let projectedEvent;
+        const accepted = this.ctx.storage.transactionSync(() => {
+          const prior = this.sql.exec('SELECT cursor FROM workspace_repository_runs WHERE id=?', body.run.id).toArray()[0];
+          if (prior && prior.cursor >= body.cursor) return false;
+          if (!prior && this.sql.exec('SELECT COUNT(*) AS count FROM workspace_repository_runs').one().count >= 200) fail(409, 'Workspace repository experiment capacity reached.');
+          this.sql.exec('INSERT INTO workspace_repository_runs(id,cursor,body) VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET cursor=excluded.cursor,body=excluded.body', body.run.id, body.cursor, JSON.stringify(body.run));
+          projectedEvent = this.append('repository.projected', { runId: body.run.id, runSequence: body.cursor });
+          return true;
+        }); if(projectedEvent)this.broadcast({ type: 'workspace.event', cursor: projectedEvent.cursor, event: projectedEvent }); return json({ ok: true, accepted });
+      }
       if(url.pathname==='/reserve-campaign') {
         this.role(body.actor,'editor');safeId(body.id);
         const reservation=this.ctx.storage.transactionSync(()=>{

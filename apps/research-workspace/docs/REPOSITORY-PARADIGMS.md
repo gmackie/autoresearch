@@ -6,20 +6,21 @@ Updated December 10, 2026. This document distinguishes executable search behavio
 
 Autoresearch provides reusable frontend, backend, full-stack, and custom repository recipes. A recipe supplies ranked goals, required checks, a suggested search method, file scope, and a measurement plan. Users can customize those definitions, save them as durable workspace drafts, and export an explicit `not-executed` experiment specification.
 
-Six search methods are implemented for the **owned retrieval evaluator**: greedy hill climb, best of N, coordinate sweep, random search, random restart, and beam search. These operate on that evaluator's bounded configuration space. They do not change application source code or make a browser/load-test tool available merely because a recipe mentions one.
+Six search methods are implemented for owned retrieval configurations and **finite repository file alternatives**: greedy hill climb, best of N, coordinate sweep, random search, random restart and beam search. The separate `workerd-module-v1` profile compiles and evaluates an actual JavaScript ES module under an independent fixture harness. Selecting a recipe does not install a browser, load generator or database adapter.
 
-Repository plans have `runner.kind: "repository-plan"`. The capability response says `supportsPlans: true`, `supportsExecution: false`, and `status: "runner-required"`. No frontend, backend, or full-stack code evaluator is installed. Campaign execution must reject these plans before admission; it must never substitute synthetic scores or the retrieval evaluator. The existing authenticated service-runner protocol also evaluates retrieval configurations and is not a general repository executor.
+Generic recipe plans retain `runner.kind: "repository-plan"`, `supportsExecution: false` and `status: "runner-required"`. They must be rejected by the retrieval campaign execution path. Repositories accepts a different `autoresearch.repository-execution-input.v1` bundle with verified files, immutable alternatives and a compatible workload; its capability endpoint advertises the module profile only when its Loader and DO bindings are configured. The original authenticated service-runner protocol remains retrieval-specific. [REPOSITORY-EXECUTION.md](REPOSITORY-EXECUTION.md) defines the installed execution boundary.
 
 | Capability | Current behavior |
 | --- | --- |
 | Frontend/backend/full-stack recipes | Typed, editable definitions with metric semantics, checks, command suggestions, and readiness requirements |
 | Repository draft | Saved through the workspace's authorized durable draft path |
 | Repository export | Versioned JSON definition, expected measurements, evidence requirements, and explicit execution/readiness status |
-| Six search methods | Executable on owned retrieval configurations; persisted parent and search-step identity |
+| Six search methods | Executable on retrieval configurations and supplied file alternatives; persisted parent, domain and search-step identity |
 | Goal priorities | Primary, secondary, tertiary, quaternary, and further ordered goals; single, lexicographic, or Pareto selection |
 | Swarm controls | Separate lane count, concurrency, and island topology; not an assertion that model collaborators are configured |
 | KanBanger, Source, Runway | Explicit durable references and immutable pins; live provider catalogs and deployment observations remain subject to [SYSTEM-LINKS.md](SYSTEM-LINKS.md) |
-| Arbitrary repository execution | Unavailable until the repository-specific runner/evaluator contract and supported provider authorization are installed and verified |
+| JavaScript module execution | Installed isolated profile for pure modules from frontend, backend or shared repositories; independent assertions, gzip size and command timings |
+| Broader repository execution | Package/shell, browser, API-load, database and additional-language profiles remain unavailable until installed and verified |
 
 ## Three independent choices
 
@@ -44,13 +45,13 @@ The shared `src/search-policy.js` contract uses `autoresearch.search-policy.v1`.
 | Random restart | Preserve the global best while a lane begins a seeded new trajectory after its non-improvement patience is exhausted | Local plateaus that benefit from a different starting configuration |
 | Beam search | Retain a continuous elitist archive of distinct eligible parents, including the baseline when competitive, and expand them in turn | Maintaining several promising approaches instead of repeatedly mutating one winner |
 
-The installed mutation domain is retrieval configuration: title weight, stop-word removal, synonym expansion, top K, minimum score, and length penalty. A repository recipe's examples such as cache sizes or image formats are **not** executable dimensions of this installed domain. A future repository adapter must declare its own valid mutations and parameter values.
+The retrieval domain remains title weight, stop-word removal, synonym expansion, top K, minimum score and length penalty. The repository domain declares one to eight distinct existing-file coordinates, baseline contents and exact replacement alternatives, with at most 64 supplied alternatives and 256 KiB of replacement content. Every admitted combination must satisfy protected-file rules and source/storage/execution size bounds. Repository recipe examples such as cache sizes become executable only when represented by valid files and an installed evaluator that measures their effect.
 
 The policy includes `method`, `batchSize` (2–16), `beamWidth` (2–16), `restartAfter` (1–1,000), and a 32-bit unsigned `seed`. Only relevant controls appear for each method. Defaults are a four-alternative batch, a three-parent beam, eight non-improving trials before restart, and seed zero. A missing policy retains historical behavior and does not retroactively change old scientific evidence.
 
 Each admitted search step binds method, seed, sequence, parent, lane/scope, and its mutation operator. Cohort methods also bind their cohort identity and membership position. Restart steps record trajectory identity and whether a restart occurred. Beam steps record the bounded parent set and the selected parent. Persisting this input before dispatch makes recovery and ancestry review possible; an agent count alone cannot provide those guarantees.
 
-Best-of-N and coordinate cohorts share a scope for solo/parallel lanes and use a separate scope per island. Admission shortens a group to the remaining trial/budget capacity. Manual stop resolves admitted completed evidence and records the group as truncated; it does not invent results for unadmitted members. Coordinate sweeps visit the six owned-retrieval knobs. A random-restart trajectory belongs to an agent, counts non-improving completed/failed steps, and may explore below the global incumbent. Beam search uses a bounded continuous archive, not a generational beam, crossover, or a genetic population. Its parent pool can be island-local.
+Best-of-N and coordinate groups share a scope for solo/parallel lanes and use separate island scopes. Admission records requested/admitted group sizes and any capacity truncation. Manual stop resolves retained evidence and marks genuinely incomplete groups; it does not invent missing results or truncate a fully finished repository group merely because stop arrived before resolution. Coordinate sweeps visit retrieval knobs or the declared file coordinates. Random-restart trajectories may explore below the global incumbent while preserving its best result. Beam search retains a bounded archive, not a generational population; its parent pool can be island-local.
 
 These methods have not been benchmarked as universally superior to one another. A fair comparison needs the same evaluator, mutation domain, total candidate or spend allowance, and several independently seeded campaigns when appropriate. Completed trials, independent cases, repetitions, and search seeds remain different quantities. A larger swarm does not itself establish a better optimizer.
 
@@ -77,11 +78,11 @@ Recipe objectives are starting points and all numeric targets begin unset. They 
 | Any repo: test reliability | Test failures → flake rate → suite duration → component failures | Immutable required inventory and fresh repeated suites | Greedy |
 | Custom experiment | User-defined measurable goals | Explicit metric definitions and an installed evaluator binding | Greedy initially |
 
-Common checks preserve a successful build, the required test inventory, and allowed mutation scope. Applicable recipes add required tests, critical journeys, authorization behavior, API/data compatibility, result equivalence, workload SLOs, or approved visual baselines. A repair recipe can score existing failures without requiring every failing test to pass at each intermediate step; final promotion still needs its separately defined acceptance criteria. All repository checks are currently **specifications**, not observations.
+Common checks preserve a successful build, the required inventory and allowed mutation scope. Applicable recipes add journeys, authorization behavior, API/data compatibility, result equivalence, workload SLOs or visual baselines. The installed module profile independently observes build, required tests, inventory, scope and response equivalence. Browser, database, authorization and journey checks listed by broader recipes remain specifications until their adapters are installed. Repair goals and final acceptance criteria must remain explicit.
 
 ### Framework and language suggestions
 
-The plan supports JavaScript/TypeScript, Python, Go, Rust, and custom command templates. Commands are arrays containing a program and its arguments, with an explicit repository-relative working directory. The application does not pass these arrays to a shell or execute them.
+The plan supports JavaScript/TypeScript, Python, Go, Rust and custom command templates. Commands are exact argv arrays with a repository-relative working directory. These generic templates are not executed by the module profile, which requires its installed `autoresearch-js build`, `test` and `evaluate` commands and dispatches them without a shell.
 
 | Template | Build suggestion | Test suggestion | Evaluation suggestion |
 | --- | --- | --- | --- |
@@ -113,7 +114,7 @@ Readiness is a collection of explicit requirements:
 6. A pinned isolated Runway deployment for recipes that require a preview.
 7. A compatible, authorized repository evaluator with verified execution capabilities.
 
-The final requirement is currently unmet in every repository plan. References alone do not prove the checkout exists, a deployment is healthy, or any command ran. The UI must retain the `runner-required` status even if all user-entered strings have valid shapes.
+The generic plan's `runner-required` status remains explicit even when user-entered pins have valid shapes. A separate module execution input can satisfy the installed profile's narrower requirements with verified source bytes and independently pinned fixtures. References alone do not prove current provider access, deployment health or command execution; only retained execution evidence establishes what actually ran.
 
 ## KanBanger → Source → Runway context
 
@@ -157,23 +158,34 @@ The current retrieval evaluator's paired mean bootstrap is not automatically a v
 
 ## Repository runner implementation plan
 
-This is the remaining execution work. It is deliberately separate from the installed retrieval protocol so the historical evaluator capsule, contracts, and receipts remain reproducible.
+The bounded R1–R6 implementation below is separate from the retrieval protocol, preserving its evaluator capsule, contracts and receipts. Broader provider/application acceptance criteria remain open where indicated; the module slice does not close every recipe's execution requirements.
+
+| Stage | Delivered module boundary | Remaining broader gate |
+| --- | --- | --- |
+| R1 | Complete Source native-export/snapshot byte and Git verification, finite input/domain bounds | Per-user catalogs, delegated provider authorization and automatic association |
+| R2 | Versioned repository contracts, snapshots, patches, profiles, private workload manifests and artifact-derived eligibility | Additional independently defined scorers/profiles |
+| R3 | Worker Loader plus separate campaign/trial DOs, immutable assignment, bounded lease/output, cancellation and recovery | Package/shell, browser, load, database and additional-language executors |
+| R4 | Actual module compilation, independent assertions, required inventory, exact gzip bytes and fresh repetitions | Whole-application and runtime-specific measurement adapters |
+| R5 | Six finite-file methods, complete comparison groups, parallel/island scopes and authorized live/detail evidence | Autonomous code proposers, external collaborators and large artifact offload |
+| R6 | Independent held-out baseline/candidate comparison, locked selection, owner/admin review and exact durable Runway intent | Configured receiver and observed actual preview completion |
 
 ### R1 — Resolve and attest the experiment inputs
 
-Install supported per-user provider access and resolve a selected KanBanger project, Source snapshot, and Runway environment. Validate that the authenticated actor can read the repo and request the intended preview. Inspect the actual repository manifests to select or confirm commands. Materialize the exact snapshot in an isolated workspace; verify all Source pins and build an immutable manifest of files and evaluation inputs.
+The installed import verifies a complete Source acquisition, exact raw commit and file contents, including membership, modes, blob/tree identities and manifest pins. Native acquisition can be performed separately through an authorized Source connector; byte verification inside Autoresearch is not that authorization. Material and worst-case assignment sizes fail before capacity reservation.
+
+The broader provider rollout must install per-user catalogs, resolve the selected KanBanger association and Runway environment, verify the actor's access, and inspect manifests to select compatible commands. A project label cannot substitute for a Source identity or a provider access grant.
 
 Acceptance: wrong workspace, missing Source pins, changed snapshot bytes, incomplete command configuration, and unavailable provider authorization fail before reserving execution. Repo and project labels cannot stand in for immutable IDs. A reference-only draft remains editable when these checks fail.
 
 ### R2 — Add a distinct repository scientific contract
 
-Introduce versioned repository-specific candidate/evaluator schemas. Pin Source baseline, recipe/search policy, command argv and working directories, mutation policy, required-test inventory, goal/scorer definitions, workload, environment, and final-validation policy. Declare bounded code or parameter mutation capabilities. Each custom objective and hard gate must resolve to a known installed measurement; free text does not create a scorer.
+Repository-specific contracts and candidate/evaluator schemas now pin Source baseline, search policy, command argv/cwd, mutation protection, required inventory, scorer definitions, workload, environment and final validation. A candidate carries its complete snapshot, exact parent/patch and admitted search step. Each custom objective and hard gate must bind an installed measurement; free text does not create a scorer. Further profiles must preserve these guarantees.
 
 Acceptance: changing scientific inputs creates a new digest/version; protected evaluator changes cannot be smuggled into a candidate patch; unknown or unmeasured hard goals block execution/eligibility. Existing retrieval contracts and evidence replay unchanged.
 
 ### R3 — Build the isolated repository runner adapter
 
-Use a configured authenticated runner binding whose capabilities explicitly identify supported repository contract versions, languages/runtimes, measurement adapters, code execution, cancellation, bounded allowance, and recovery. Do not relax `userCode:false` on the old retrieval assignment and hope it becomes a code runner.
+The installed runner uses Worker Loader and the distinct repository assignment protocol. RepositoryTrialDO owns each immutable execution with network-denied candidate isolates and host-owned expected answers. Additional authenticated runner bindings must explicitly identify supported contract versions, languages, measurements, cancellation, allowance and recovery; the retrieval assignment's `userCode:false` policy remains unchanged.
 
 An immutable assignment must identify workspace/campaign/trial, epoch/attempt/deadline, source snapshot, exact parent and candidate artifacts, scientific contract and search-step digests, runner image, workload, resource limits, and allowance. Materialize a clean candidate checkout. Execute explicit argv without an interpolated shell by default; keep credentials out of commands, artifacts, and candidate-visible logs. Provision only the network and service capabilities the evaluated workload needs.
 
@@ -183,7 +195,7 @@ Acceptance: duplicate submit, process crash, lost acknowledgement, timeout, canc
 
 ### R4 — Install metric adapters and baseline replay
 
-Implement the first repository slice with one recipe and one actual supported repository. Browser adapters collect Lighthouse/Playwright/axe artifacts under a fixed image; API adapters collect raw load-test samples and counters; DB adapters retain actual plans and result equivalence. Use independently versioned parsing/scoring code, bounded artifact uploads, and explicit unit conversions. Do not let candidate output self-certify required checks.
+The first installed slice measures actual module compilation, required-case outcomes, entry-module gzip bytes, build/suite elapsed time and flakiness across fresh repetitions. Raw artifacts reproduce scores and eligibility; candidate output cannot self-certify required checks. Browser adapters still need Lighthouse/Playwright/axe artifacts under a fixed environment; API adapters need raw load samples/counters; DB adapters need actual plans and result equivalence, with their own versioned parsers and units.
 
 Run the pinned baseline before candidate search. Verify that the installed scorer can reproduce metrics from its raw artifacts and that required inventory is complete. Failed builds, invalid output, incomplete samples, and missing gates produce explicit ineligible results.
 
@@ -191,7 +203,7 @@ Acceptance: a small hand-checkable fixture agrees with computed metrics; corrupt
 
 ### R5 — Connect search and live evidence
 
-Reuse CampaignDO admission and TrialDO execution authority while supplying repository-specific proposal domains. Source creates isolated candidate branches/trees; proposers receive only permitted files and development feedback. The independent harness and final validation remain protected. Store method checkpoints, cohort barriers, restart trajectories, beam archives, duplicate configuration identity, and island migrations with the durable state.
+RepositoryCampaignDO and RepositoryTrialDO supply separate repository admission/execution authority. The installed planner materializes exact candidate trees from finite file alternatives, retains parent/operator identities, and persists complete groups, restart trajectories and eligible beam/island scopes. Protected harness and final-validation fixtures remain outside candidate control. Automatic Source branches and model-generated edits remain extensions needing authorized provider/proposer adapters.
 
 Project compact summaries through WorkspaceDO and the existing authorized streams. Keep large logs, traces, screenshots, request samples, and build artifacts in content-addressed storage with authorization and retention rules. Expose current analysis coverage so a live status update is not mistaken for fully analyzed evidence.
 
@@ -199,13 +211,15 @@ Acceptance: concurrent lanes preserve pinned ancestry and budget; restart/replay
 
 ### R6 — Validate and hand off through Runway
 
-Nominate an exact candidate digest for independent final validation, lock the selection record, and package source/candidate/scientific/evidence/preview identities. Apply the configured review and approval policy to the requested action. Dispatch through the existing durable delivery boundary only when the receiver and credentials are installed. Preserve separate research eligibility, review approval, deployment admission, and deployment completion states.
+The installed workflow nominates an exact eligible improvement, locks selection, reevaluates it and the baseline on held-out cases, and requires owner/admin approval of exact candidate/contract/development/final-validation/link digests. It persists one immutable Runway preview intent, including across retries by another actor, and verifies returned identities. Missing receiver configuration remains blocked. Actual preview completion requires the authorized receiver and separate observed deployment evidence.
 
 Acceptance: changed candidate, environment, evidence, or plan revision invalidates the handoff; ambiguous deployment acknowledgement reconciles by existing intent identity; no automatic merge or production rollout follows from a better benchmark number. The result links back to the KanBanger project and exact Source and Runway records.
 
 ### Release evidence required for the first repository slice
 
 The initial release gate is one complete authorized repository experiment: baseline checkout, two real candidate changes, independent build/test/measurement artifacts, a rejected regression, an eligible improvement, live state recovery after disconnect/restart, and an exact preview/review handoff. Record actual configured providers, commands, source/evaluator/deployment versions, measured resource usage, and verification limits. A recipe catalog, passing schema tests, or a compatible mock receiver alone does not satisfy that gate.
+
+The delivered local qualification uses actual Source-acquired bytes, module execution and durable recovery, and reaches a blocked exact Runway intent. [REPOSITORY-QUALIFICATION.md](REPOSITORY-QUALIFICATION.md) records that evidence and its limits. The broader gate requiring an actual preview receiver/deployment remains open; [DEPLOYMENT.md](DEPLOYMENT.md) separately records hosted publication.
 
 ## Primary references
 

@@ -2,13 +2,20 @@
 
 A standalone Kumo interface and Cloudflare runtime for **ranked goals → bounded search → measured evidence → holdout → review → approved handoff**. The UI stays independent of Atlas and ADLC/Bob.
 
-The workspace supports both clearly labeled synthetic examples and **actual deterministic retrieval experiments**. Workspace, campaign, trial and handoff state is durable. External runner/model and delivery adapters are implemented, but require compatible service bindings and credentials; their absence never becomes a fabricated success.
+The workspace supports **actual repository code experiments**, deterministic retrieval experiments, and clearly labeled synthetic examples. The installed repository profile compiles and evaluates one JavaScript ES module in an isolated Worker, searches supplied file alternatives, and preserves command receipts and independent test evidence. Workspace, campaign, trial and handoff state is durable. External runner/model and delivery adapters require compatible service bindings and credentials; their absence never becomes a fabricated success.
 
-It also supports **twelve frontend, backend, full-stack and custom repository experiment recipes**, with durable plans and JSON exports. Six search methods execute against the owned retrieval evaluator. Repository code execution requires a separate compatible evaluator; it remains explicitly unavailable rather than borrowing retrieval scores.
+It also supports **twelve frontend, backend, full-stack and custom repository experiment recipes**, with durable plans and JSON exports. Six search methods execute over both retrieval configurations and finite repository file alternatives. Browser, package/shell, database and additional-language evaluators remain extensions; their recipe exports retain `executionStatus: not-executed`.
+
+## Run a repository experiment
+
+Open **Repositories**, load the runnable example or import an execution input, and prepare the pinned source and evaluation bundle. Run its baseline, start the bounded search, inspect each candidate's evidence, then validate the exact selection on separate held-out cases. An owner or admin can approve passed validation and request an immutable Runway preview handoff. Missing receiver configuration produces a durable blocked intent.
+
+Use the Source import panel for a complete native acquisition export, raw Git commit and exact file contents. Verification establishes byte and Git identity; it does not grant current Source access or connect a provider catalog. [Executable repository research](docs/REPOSITORY-EXECUTION.md) explains the input format, installed measurements, actions, limits and recovery behavior.
 
 ## Start here
 
 - [Implementation status](docs/IMPLEMENTATION-STATUS.md) maps the P0–P7 plan to current code and remaining deployment/scale gates.
+- [Executable repository research](docs/REPOSITORY-EXECUTION.md) documents the installed module profile and bounded R1–R6 workflow; [repository qualification](docs/REPOSITORY-QUALIFICATION.md) records the separately observed Source-acquisition and local execution evidence.
 - [Detailed plan](docs/IMPLEMENTATION-PLAN.md) describes the broader architecture and scientific contract.
 - [Operations runbook](docs/OPERATIONS.md) covers migrations, rollback, credentials, recovery, retention and measured limits.
 - [Evaluator compatibility](docs/EVALUATOR-COMPATIBILITY.md) explains the immutable scoring module and old-to-new runtime upgrade check.
@@ -19,7 +26,7 @@ It also supports **twelve frontend, backend, full-stack and custom repository ex
 
 ## Product experience
 
-Dashboard, Experiments and Reviews form the main navigation. A selected experiment shares Monitor, Results and Candidates. The editor groups Goals, Guardrails, Limits and Search and saves from any tab. Advanced details expand on demand. Project, code & deployment links a KanBanger project, an immutable Source revision, and a Runway plan or deployment. References survive drafts, evidence, and agent handoffs; live catalogs remain explicitly unconnected.
+Dashboard, Experiments, Repositories and Reviews form the main navigation. A selected retrieval experiment shares Monitor, Results and Candidates; Repositories provides preparation, execution stages, candidate inspection and exact evidence detail. The editor groups Goals, Guardrails, Limits and Search and saves from any tab. Advanced details expand on demand. Project, code & deployment links a KanBanger project, an immutable Source revision, and a Runway plan or deployment. References survive drafts, evidence, and agent handoffs; live catalogs remain explicitly unconnected.
 
 Primary, secondary, tertiary and quaternary goals are visible and reorderable; additional goals are supported up to sixteen. Ordered priorities compare exact values in order, so a lower goal decides only after higher goals tie. Primary-only and Pareto modes remain distinct. Optional targets do not imply weights or tolerances. [Ranked goal semantics](docs/RANKED-GOALS.md) explain selection and versioning.
 
@@ -27,9 +34,9 @@ The iteration cap is optional and stays `null` when unset. Budget, duration, pla
 
 ## Repository recipes and search
 
-Choose a recipe for frontend page speed, bundles, accessibility or visual consistency; backend API latency, throughput, database efficiency or resource use; full-stack critical journeys or performance; test reliability; or a custom experiment. Recipes supply ordered objectives, required checks, mutation scope, and an evaluation plan. Editable command suggestions cover JavaScript/TypeScript, Python, Go, Rust, and custom stacks. They are stored as exact argv arrays and never executed by the Site or Durable Objects.
+Choose a recipe for frontend page speed, bundles, accessibility or visual consistency; backend API latency, throughput, database efficiency or resource use; full-stack critical journeys or performance; test reliability; or a custom experiment. Recipes supply ordered objectives, required checks, mutation scope, and an evaluation plan. Editable command suggestions cover JavaScript/TypeScript, Python, Go, Rust, and custom stacks. They are stored as exact argv arrays; generic package and shell commands need their own installed adapter.
 
-Repository plans save to shared drafts and download as versioned specifications with `executionStatus: not-executed`. Readiness lists Source pins, harness/environment/workload digests, required Runway preview references, and the missing compatible evaluator. Selecting the explicitly labeled simulation mode is separate from planning or measured execution.
+Repository plans save to shared drafts and download as versioned specifications with `executionStatus: not-executed`. Readiness lists Source pins, harness/environment/workload digests, required Runway preview references, and compatible evaluator requirements. A separate repository execution input binds actual files and fixtures to `workerd-module-v1`, whose exact `autoresearch-js build`, `test` and `evaluate` adapter commands dispatch installed code. The installed profile measures a single module's behavior and compressed size; a full page-speed or API-load recipe still needs its independent evaluator.
 
 Search method, winner selection, and agent concurrency are independent controls:
 
@@ -48,7 +55,9 @@ Each trial created under an explicit search policy pins its parent, operator, me
 
 The owned retrieval benchmark measures actual query/document matches using a pinned ranker. Its four default goals are relevant-evidence recall, precision, context terms and executed comparisons. The evaluator enforces tenant visibility, required-case regressions and immutable harness identity. A small owned dataset has distinct development, selection and holdout splits; validated workspace datasets can use the same installed evaluator.
 
-The experiment pins dataset and split digests, baseline artifact, scorer bindings, implementation identity and candidate configuration. Unsupported metrics do not acquire imaginary scorers. Candidate mutations stay within an explicit configuration schema, and missing required measurements block eligibility. No arbitrary uploaded JavaScript is executed.
+The retrieval experiment pins dataset and split digests, baseline artifact, scorer bindings, implementation identity and candidate configuration. Its existing evaluator and contracts retain their original representation. Unsupported metrics do not acquire imaginary scorers; missing required measurements block eligibility.
+
+Repository experiments use distinct immutable contracts and candidate tree/patch artifacts. The module profile compiles actual candidate JavaScript, checks expected results outside its isolate, and measures entry-module gzip bytes, build/suite duration, failures and flakiness. It receives no expected answers, credentials or external network capability. Fresh repetitions and separate final validation are explicit; these observations do not establish browser performance, API capacity or population-wide generalization.
 
 Each trial returns immutable candidate and evidence artifacts, actual observations, paired case results, exploratory analysis, ancestry, checkpoint and receipt. One execution is one recorded rerun. Context terms are not model tokens; an execution duration is not p95 latency. Owned execution makes no external model call: external charges are zero while Cloudflare infrastructure billing remains explicitly unpriced.
 
@@ -60,7 +69,7 @@ Holdout is an explicit server operation for an eligible candidate. Releasing hel
 
 `WorkspaceDO` owns the shared campaign index, membership, drafts, datasets, annotations, reviews, handoff projections and workspace feed. Owner/admin/editor/viewer roles are checked for HTTP reads, mutations and streams. The Site proxy supplies the verified visitor subject; caller-provided research identity is not trusted. Object identities are scoped to the authorized workspace.
 
-`CampaignDO` owns admission, reservations, limits and selection. Each trial has a `TrialDO` with persisted assignment, lease and result. `DeliveryDO` owns one approved handoff, including capability checks, a dispatch lease, status reconciliation, receipt and projection outbox. Command identities, hashes, callback versions and epochs make retries explicit. Hibernating WebSocket feeds provide committed cursors and snapshot recovery.
+`CampaignDO` and `TrialDO` retain retrieval/synthetic admission and execution. `RepositoryCampaignDO` owns repository groups, selection, final validation and approval; each development or holdout assignment has its own `RepositoryTrialDO`. `DeliveryDO` owns one approved handoff, including capability checks, a dispatch lease, status reconciliation, receipt and projection outbox. Command identities, hashes and lease fences make retries explicit. Hibernating WebSocket feeds provide committed cursors and snapshot recovery; repository event history is separately paginated.
 
 The browser has a durable command outbox for ambiguous requests. Workspace snapshots cover all authorized experiments; the selected experiment adds its detailed stream. Local sample data remains available when reviewing the demonstration, with its synthetic provenance visible. Remote authorization failures do not silently become local success.
 
@@ -93,6 +102,11 @@ React, Vite, Tailwind and `@cloudflare/kumo` build the UI. The Site Worker embed
 | `src/system-links.js`, `src/SystemLinks.jsx` | Typed provider references, validation, pinned identities and concise setup |
 | `src/GoalEditor.jsx`, `src/goal-catalog.js` | Ranked goals, guardrails, limits and agent setup |
 | `src/repository-recipes.js`, `src/RepositoryPlan.jsx` | Repository recipes, exact command plans, readiness and exports |
+| `src/RepositoryWorkbench.jsx`, `src/RepositoryExecution.jsx`, `src/repository-client.js`, `src/repository-evidence.js` | Repository preparation, execution actions, live summaries and scoped evidence loading |
+| `src/source-acquisition.js`, `src/repository-contract.js` | Complete Source import verification, repository scientific identities and artifact-derived measurements |
+| `src/repository-search.js`, `backend/repository-inputs.js` | Six finite-file search methods, complete comparison groups and bounded preparation |
+| `backend/repository-runtime.js`, `backend/repository-projection.js` | Separate repository campaign/trial authority, recovery and compact projections |
+| `runner/` | Installed module profile, private fixtures, isolated execution, assignment protocol and implementation pin |
 | `src/search-policy.js`, `scripts/check-search-policy.mjs` | Six versioned search methods, mutation operators and invariant checks |
 | `src/scientific-contract.js`, `backend/scientific.js` | Canonical scientific identity, installed scorers, bounded imports and actual evaluation |
 | `src/research-engine.js` | Admission, selection, cancellation, reconciliation and stop rules |
@@ -106,6 +120,6 @@ React, Vite, Tailwind and `@cloudflare/kumo` build the UI. The Site Worker embed
 
 ## Deployment boundary
 
-The private Site and backend are separate releases. Read the release record for the actual deployed version and migrations; a working local build does not update either service. The supported backend now exports four Durable Object classes with additive `v1`–`v3` migrations. Preserve established namespaces. External paid runners, model providers and downstream products are enabled only when their bindings and credentials are configured and verified.
+The private Site and backend are separate releases. Read the release record for the actual deployed version and migrations; a working local build does not update either service. The backend exports six Durable Object classes: additive migration `v4` adds the two repository classes while preserving `v1`–`v3` and their established namespaces. Repository execution additionally needs the Worker Loader binding. External paid runners, model providers and downstream products are enabled only when their bindings and credentials are configured and verified.
 
 The original training project remains at this repository's root. This workspace adds an independent research control surface; it does not replace that training implementation.

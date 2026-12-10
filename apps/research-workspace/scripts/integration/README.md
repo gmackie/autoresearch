@@ -17,8 +17,12 @@ Install the repository's pinned dev dependencies, including `esbuild` and `minif
 | `npm run check:workspace` | Actual workerd. Shared registry/records, member authorization and revocation, three actual benchmark candidates, parallel lanes, private custom dataset execution, holdout/search lock, exact review, blocked unavailable handoff and restart. |
 | `npm run check:delivery-workerd` | Actual production DeliveryDO with a fake receiver service. Drops a submit acknowledgement, restarts the local runtime and reconciles one successful intent with exactly one external submission. |
 | `npm run check:load-recovery` | Six workspaces, twelve campaigns, twenty-four actual benchmark trials, two lanes/campaign and six workspace streams; duplicate commands, isolation, ordered progress, exact receipts and full process restart. |
+| `npm run check:repository-execution` | Actual code through local workerd and the production Worker Loader adapter; baseline/improvement/regression, independent fixtures, source/profile tampering, isolation, output bounds, cancellation and timeout. |
+| `npm run check:repository-runtime` | Actual repository HTTP API, Worker Loader and SQLite DOs; prepare/baseline/cohorts, full evidence, validation/review, immutable blocked delivery, revoked streams, pagination, cancellation and process restart. |
 
 Equivalent direct commands are `node scripts/integration/<check-name>.mjs`. The workerd scripts bundle the current backend in memory, create unique paths under `os.tmpdir()`, and dispose/delete their local databases in `finally`. No snapshots, generated bundles, or SQLite files belong in source control. The main workerd check intentionally reuses its own temporary path across two runtime instances to test persistence, then removes it.
+
+Repository execution has a separate immutable implementation manifest. `npm run check:repository-pin` verifies its recursively pinned dependencies; do not regenerate it to hide an unexplained change. The ordinary repository tests use the owned fixture and require no live provider. An optional previously acquired, verified Source snapshot can replace that fixture with `REPOSITORY_QUALIFICATION_SOURCE=/absolute/path/verified-source.json`; `REPOSITORY_QUALIFICATION_REPORT` chooses an output report. This still runs locally and grants no provider access. See the committed [qualification record](../../docs/REPOSITORY-QUALIFICATION.md).
 
 ## Compatibility date and package API
 

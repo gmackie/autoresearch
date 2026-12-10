@@ -80,13 +80,14 @@ Current delivery actions request a draft change, candidate verification, an evid
 
 | Configuration | Required preservation |
 | --- | --- |
-| Durable classes | CAMPAIGNS → CampaignDO; TRIALS → TrialDO; WORKSPACES → WorkspaceDO; DELIVERIES → DeliveryDO |
-| Migration history | v1 adds CampaignDO/TrialDO; v2 adds WorkspaceDO; v3 adds DeliveryDO. Apply additively and retain existing namespace identities |
+| Durable classes | CAMPAIGNS → CampaignDO; TRIALS → TrialDO; WORKSPACES → WorkspaceDO; DELIVERIES → DeliveryDO; REPOSITORY_CAMPAIGNS → RepositoryCampaignDO; REPOSITORY_TRIALS → RepositoryTrialDO |
+| Migration history | v1 adds CampaignDO/TrialDO; v2 adds WorkspaceDO; v3 adds DeliveryDO; v4 adds RepositoryCampaignDO/RepositoryTrialDO. Apply additively and retain existing namespace identities |
+| Repository isolation | REPOSITORY_LOADER Worker Loader binding; empty candidate environment, denied outbound access, bounded invocations and exact implementation pin |
 | Service identity | Backend `RESEARCH_SERVICE_TOKEN`; Site matching secret plus HTTPS `RESEARCH_BACKEND_ORIGIN`; token remains server-only |
 | Optional bindings | Runner/proposer and Source/Verify/approval/delivery each use their documented fixed service binding and separate secret |
 | Telemetry | Invocation logs/traces enabled in example; account retention and access require an explicit operating decision |
 
-- [ ] Inspect live bindings/migrations before upload and verify all four classes remain exported afterward.
+- [ ] Inspect live bindings/migrations before upload and verify all six classes remain exported afterward.
 - [ ] Keep a compatible rollback build that understands persisted records and exports every established class.
 - [ ] Verify restart recovery without clearing databases, changing object IDs or replacing namespace bindings.
 - [ ] Monitor outbox age, lease age, projection lag, replay resets, unknown spend, accounting alerts and blocked/unknown handoffs.
@@ -95,5 +96,7 @@ Current delivery actions request a draft change, candidate verification, an evid
 - [ ] Agree production SLOs and budgets; measure representative histories/viewers before increasing any cap.
 
 Measured campaigns cap stored history at 128 trials; synthetic campaigns cap it at 5,000. Objectives and agents cap at 16, campaign sockets at 256, request bodies at 512 KiB and workspace records at 2,000 and registered campaigns per workspace at 500. Campaign transport retains 1,024 frames, workspace transport 2,048 and a reconnect replays at most 256. These are configured ceilings, not throughput promises. An unset user iteration cap remains unset when service capacity stops admission.
+
+Repository execution has separate explicit bounds and tests in [REPOSITORY-EXECUTION.md](REPOSITORY-EXECUTION.md). Verify complete Source import, actual baseline and two code alternatives, regression rejection, held-out selection lock, exact review/intent identity, compact evidence retrieval, pagination, cancellation and restart. Verify hosted Loader availability separately from local workerd execution. A blocked Runway intent does not close the real-preview delivery gate.
 
 The tracked recovery test verifies six workspaces, twelve campaigns, twenty-four real benchmark trials and a full local process restart. It does not verify the larger proposed production workload, Cloudflare invoices, account-loss recovery or cross-account migration. Use [OPERATIONS.md](OPERATIONS.md) for incident steps, additive migrations, credential rotation and the exact restore boundary.

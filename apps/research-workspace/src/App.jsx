@@ -50,6 +50,7 @@ import GoalEditor from './GoalEditor.jsx';
 import {SystemLinksSummary} from './SystemLinks.jsx';
 import LiveWorkspace from './LiveWorkspace.jsx';
 import StatisticsWorkspace from './StatisticsWorkspace.jsx';
+import RepositoryWorkbench from './RepositoryWorkbench.jsx';
 import {useResearchRuntime} from './runtime-client.js';
 import {useWorkspace} from './workspace-client.js';
 import {createBenchmarkCampaignInput} from './scientific-contract.js';
@@ -60,11 +61,12 @@ import {DatasetsView,ConnectionsView} from './LibraryViews.jsx';
 import {Dashboard,ExperimentList,ExperimentNavigation} from './WorkspaceViews.jsx';
 import {STORAGE_KEY,loadState,initialState,cases,criticalCase,money,niceDecision,evidenceFor,evaluationContractFor} from './model.js';
 
-const navItems=[['overview','Dashboard',SquaresFour],['campaigns','Experiments',Flask],['reviews','Reviews',CheckSquare]];
-const routeTitles={overview:'Dashboard',campaigns:'Experiments',live:'Monitor',statistics:'Results',evaluations:'Candidate evidence',reviews:'Reviews',datasets:'Datasets & scorers',connections:'Connections'};
+const navItems=[['overview','Dashboard',SquaresFour],['campaigns','Experiments',Flask],['repositories','Repositories',Code],['reviews','Reviews',CheckSquare]];
+const routeTitles={overview:'Dashboard',campaigns:'Experiments',repositories:'Repositories',live:'Monitor',statistics:'Results',evaluations:'Candidate evidence',reviews:'Reviews',datasets:'Datasets & scorers',connections:'Connections'};
 const icons={context:Stack,verify:ShieldCheck,handoff:GitBranch,triage:Lightning};
 const stages=['Propose','Run','Score','Compare','Decide'];
-const routeFromHash=()=>{const [view,id]=window.location.hash.slice(1).split('/');return {view:Object.hasOwn(routeTitles,view)?view:'overview',id:id||''};};
+export function parseWorkspaceRoute(hash=''){const [view,encoded]=String(hash).replace(/^#/,'').split('/');let id='';try{id=encoded?decodeURIComponent(encoded):'';}catch{}return {view:Object.hasOwn(routeTitles,view)?view:'overview',id};}
+const routeFromHash=()=>parseWorkspaceRoute(window.location.hash);
 function Btn({children,primary=false,icon:Icon,className='',...props}){return <Button variant={primary?'primary':'secondary'} className={`app-btn ${primary?'primary':''} ${className}`} {...props}>{Icon&&<Icon size={17}/>} {children}</Button>}
 function IconBtn({icon:Icon,label,...props}){return <button className="icon-btn" aria-label={label} title={label} {...props}><Icon size={20}/></button>}
 function Tag({kind='neutral',children,dot=false}){return <span className={`tag tag-${kind}`}>{dot&&<span className={`status-dot ${kind==='running'?'pulse':''}`}/>} {children}</span>}
@@ -80,6 +82,7 @@ function DownloadJSON({value,label='Export evidence',onToast}){function download
 
 export default function App(){
   const [data,setData]=useState(()=>upgradeResearchState(loadState())),[route,setRoute]=useState(routeFromHash),[selected,setSelected]=useState('ctx-024'),[modal,setModal]=useState(null),[toast,setToast]=useState(''),[mobileNav,setMobileNav]=useState(false),[notifications,setNotifications]=useState(false),[busy,setBusy]=useState(false);
+  const [repositorySetupRequest,setRepositorySetupRequest]=useState(0);
   const timer=useRef(null),runTimers=useRef([]);
   const [activeCampaignId,setActiveCampaignId]=useState(()=>data.campaigns[0]?.id);
   useEffect(()=>{try{localStorage.setItem(STORAGE_KEY,JSON.stringify(data));}catch{}},[data]);
@@ -87,7 +90,7 @@ export default function App(){
   useEffect(()=>{window.scrollTo({top:0,left:0,behavior:'instant'});},[route.view,route.id]);
   useEffect(()=>{const cb=e=>{if((e.metaKey||e.ctrlKey)&&e.key==='k'){e.preventDefault();setModal('search');}};window.addEventListener('keydown',cb);return()=>{window.removeEventListener('keydown',cb);runTimers.current.forEach(clearTimeout);clearTimeout(timer.current);};},[]);
   const notify=message=>{setToast(message);clearTimeout(timer.current);timer.current=setTimeout(()=>setToast(''),4200);};
-  const go=(view,id='')=>{window.location.hash=`${view}${id?'/'+id:''}`;setRoute({view,id});setMobileNav(false);};
+  const go=(view,id='')=>{window.location.hash=`${view}${id?'/'+encodeURIComponent(id):''}`;setRoute({view,id});setMobileNav(false);};
   const openCampaign=(id,trialId)=>{setSelected(trialId||data.trials.filter(t=>t.campaign===id).at(-1)?.id||'');go('campaigns',id);};
   const openEvaluation=(id)=>{setSelected(id);go('evaluations',id);};
   const routeCampaignId=route.view==='evaluations'?data.trials.find(t=>t.id===route.id)?.campaign:route.id;
@@ -138,8 +141,8 @@ export default function App(){
       <div className="nav-divider"/><div className="nav-label">LIBRARY</div><nav aria-label="Library navigation">{[['datasets','Datasets & scorers',Database],['connections','Connections',Plugs]].map(([id,label,Icon])=><button key={id} className={`nav-item ${(!data.workspaceId||workspace.available)&&route.view===id?'active':''}`} onClick={()=>go(id)} aria-label={label} title={label} aria-current={(!data.workspaceId||workspace.available)&&route.view===id?'page':undefined}><Icon size={21}/><span>{label}</span></button>)}</nav>
       <div className="sidebar-bottom"><button className="nav-item help-item" onClick={()=>setModal('guide')} title="How it works"><Question size={21}/><span>How it works</span></button><div className="sidebar-profile"><span className="avatar">GM</span><span><strong>Graham Mackie</strong><small><Lock size={11}/> Private workspace</small></span><IconBtn icon={Sliders} label="Workspace settings" onClick={()=>setModal('workspace')}/></div></div>
     </aside>
-    <div className="app-main"><header className="topbar"><div className="breadcrumbs"><span className="mobile-menu"><IconBtn icon={List} label="Open navigation" onClick={()=>setMobileNav(true)}/></span><span className="breadcrumb-workspace">Workspace</span><ChevronRight size={13}/><strong>{title}</strong></div><div className="topbar-actions"><button className="global-search" aria-label="Search workspace" onClick={()=>setModal('search')}><MagnifyingGlass size={17}/><span>Search…</span><kbd>⌘ K</kbd></button>{!['live','statistics'].includes(route.view)&&<span className="prototype-badge"><span/> {measured(campaign)?'Measured benchmark':'Simulated results'}</span>}<div className="topbar-separator"/><button className="notification-btn icon-btn" aria-label="Open activity notifications" onClick={()=>setNotifications(true)}><Bell size={20}/>{pending.length>0&&<i/>}</button><span className="avatar small">GM</span></div></header>
-      <main id="main" tabIndex="-1" className={`main-content view-${route.view}`}><WorkspaceConnection workspace={workspace} data={data} onToast={notify} onNew={()=>setModal({type:'new',definition:createBenchmarkCampaignInput()})}/>{data.workspaceId&&!workspace.available&&<section className="panel production-panel"><h1>{workspace.checked?'Reconnect to your workspace':'Loading your workspace'}</h1><p>{workspace.error||'Verifying access and loading shared research…'}</p><Btn onClick={()=>workspace.select(null).catch(e=>notify(e.message))}>Open my workspace</Btn></section>}
+    <div className="app-main"><header className="topbar"><div className="breadcrumbs"><span className="mobile-menu"><IconBtn icon={List} label="Open navigation" onClick={()=>setMobileNav(true)}/></span><span className="breadcrumb-workspace">Workspace</span><ChevronRight size={13}/><strong>{title}</strong></div><div className="topbar-actions"><button className="global-search" aria-label="Search workspace" onClick={()=>setModal('search')}><MagnifyingGlass size={17}/><span>Search…</span><kbd>⌘ K</kbd></button>{!['live','statistics','repositories'].includes(route.view)&&<span className="prototype-badge"><span/> {measured(campaign)?'Measured benchmark':'Simulated results'}</span>}<div className="topbar-separator"/><button className="notification-btn icon-btn" aria-label="Open activity notifications" onClick={()=>setNotifications(true)}><Bell size={20}/>{pending.length>0&&<i/>}</button><span className="avatar small">GM</span></div></header>
+      <main id="main" tabIndex="-1" className={`main-content view-${route.view}`}><WorkspaceConnection workspace={workspace} data={data} onToast={notify} onNew={()=>route.view==='repositories'?setRepositorySetupRequest(value=>value+1):setModal({type:'new',definition:createBenchmarkCampaignInput()})}/>{data.workspaceId&&!workspace.available&&<section className="panel production-panel"><h1>{workspace.checked?'Reconnect to your workspace':'Loading your workspace'}</h1><p>{workspace.error||'Verifying access and loading shared research…'}</p><Btn onClick={()=>workspace.select(null).catch(e=>notify(e.message))}>Open my workspace</Btn></section>}
         {(!data.workspaceId||workspace.available)&&route.view==='overview'&&<Dashboard data={data} pending={pending} onOpen={openExperiment} onNew={()=>setModal('new')} onReviews={id=>go('reviews',id)} onAll={()=>go('campaigns')} onActivity={()=>setNotifications(true)}/>}
         {experimentView&&campaign&&<ExperimentNavigation campaign={campaign} campaigns={data.campaigns} view={route.view} onNavigate={go} onChange={id=>go(route.view==='evaluations'?'campaigns':route.view,id)}/>}
         {experimentView&&campaign&&(!measured(campaign)||route.view==='live')&&<SystemLinksSummary campaign={campaign} compact/>}
@@ -150,9 +153,10 @@ export default function App(){
         {(!data.workspaceId||workspace.available)&&route.view==='datasets'&&<ScientificLibrary workspace={workspace} data={data} onToast={notify} onDraft={definition=>setModal({type:'new',definition})}/>}
         {(!data.workspaceId||workspace.available)&&route.view==='reviews'&&<ReviewQueue workspace={workspace} durable={workspace.available} selectedId={route.id} data={data} pending={pending} busy={busy} onHoldout={runHoldout} onDecide={decide} onEvaluation={openEvaluation} onToast={notify}/>}
         {(!data.workspaceId||workspace.available)&&route.view==='connections'&&<RuntimeConnections onToast={notify}/>}
-        <div className="demo-footnote"><Flask size={13}/> {workspace.available?'Live workspace · measured and simulated experiments are labeled separately':'Workspace disconnected · local demo available'}<span>{workspace.available?'Reviews and drafts are shared.':'Local changes stay in this browser.'}</span></div>
+        {(!data.workspaceId||workspace.available)&&route.view==='repositories'&&<RepositoryWorkbench workspace={workspace} initialRunId={route.id||null} setupRequest={repositorySetupRequest} onNavigate={id=>go('repositories',id||'')} onToast={notify}/>}
+        <div className="demo-footnote"><Flask size={13}/> {route.view==='repositories'?(workspace.available?'Repository execution · durable workspace':'Connect to prepare or run repository experiments'):workspace.available?'Live workspace · measured and simulated experiments are labeled separately':'Workspace disconnected · local demo available'}<span>{route.view==='repositories'?'Candidate evidence and deployment outcomes are tracked separately.':workspace.available?'Reviews and drafts are shared.':'Local changes stay in this browser.'}</span></div>
       </main>
-      <nav className="bottom-nav" aria-label="Mobile navigation">{navItems.map(([id,label,Icon])=><button key={id} className={navView===id?'active':''} aria-current={navView===id?'page':undefined} onClick={()=>go(id)}><Icon size={21} weight={navView===id?'fill':'regular'}/><span>{label}</span>{id==='reviews'&&pending.length>0&&<b>{pending.length}</b>}</button>)}<button className={['datasets','connections'].includes(route.view)?'active':''} onClick={()=>setMobileNav(true)}><DotsThree size={22}/><span>More</span></button></nav>
+      <nav className="bottom-nav" aria-label="Mobile navigation">{navItems.map(([id,label,Icon])=><button key={id} className={navView===id?'active':''} aria-label={label} aria-current={navView===id?'page':undefined} onClick={()=>go(id)}><Icon size={21} weight={navView===id?'fill':'regular'}/><span>{id==='repositories'?'Repos':label}</span>{id==='reviews'&&pending.length>0&&<b>{pending.length}</b>}</button>)}<button className={['datasets','connections'].includes(route.view)?'active':''} onClick={()=>setMobileNav(true)}><DotsThree size={22}/><span>More</span></button></nav>
     </div>
     {toast&&<div className="toast" role="status"><CheckCircle size={19}/><span>{toast}</span><button aria-label="Dismiss notification" onClick={()=>setToast('')}><X size={16}/></button></div>}
     {(modal==='new'||modal?.type==='new')&&<GoalEditor datasets={data.datasets||[]} initialValues={modal.definition||createBenchmarkCampaignInput()} onClose={()=>setModal(null)} onSave={createCampaign} onSaveDraft={workspace.available?saveDraft:undefined}/>}

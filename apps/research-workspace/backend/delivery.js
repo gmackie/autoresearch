@@ -1,9 +1,11 @@
 import { canonicalJson, createArtifact, hashArtifact, verifyArtifact, verifyScientificContract } from '../src/scientific-contract.js';
 import { hasSystemLinks, systemLinksDigestInput } from '../src/system-links.js';
+import { REPOSITORY_CONTRACT_SCHEMA, verifyRepositoryContract } from '../src/repository-contract.js';
 
 export const DELIVERY_PROTOCOL = 'autoresearch.delivery.v1';
 export const DELIVERY_INTENT_SCHEMA = 'autoresearch.delivery-intent.v1';
 export const DELIVERY_RECEIPT_SCHEMA = 'autoresearch.delivery-receipt.v1';
+export const MAX_DELIVERY_INTENT_BYTES = 2 * 1024 * 1024;
 export const DELIVERY_TARGETS = Object.freeze({
   source: { binding: 'RESEARCH_SOURCE', secret: 'RESEARCH_SOURCE_TOKEN', action: 'create-draft-change' },
   verify: { binding: 'RESEARCH_VERIFY', secret: 'RESEARCH_VERIFY_TOKEN', action: 'verify-candidate' },
@@ -25,7 +27,8 @@ const need = (condition, message) => { if (!condition) throw new DeliveryError(m
 async function pinnedContext(input, { legacySource = false } = {}) {
   let systemLinks, systemLinksDigest;
   if (input.scientificContract !== undefined) {
-    await verifyScientificContract(input.scientificContract);
+    if (input.scientificContract.schema === REPOSITORY_CONTRACT_SCHEMA) await verifyRepositoryContract(input.scientificContract);
+    else await verifyScientificContract(input.scientificContract);
     need(input.scientificContract.digest === input.contractDigest, 'The handoff scientific contract differs from the approved contract.');
     if (hasSystemLinks(input.scientificContract.systemLinks)) {
       systemLinks = systemLinksDigestInput(input.scientificContract.systemLinks);
@@ -56,17 +59,31 @@ async function buildDeliveryIntent(input, { legacySource = false } = {}) {
   need(authorization?.decision === 'approved' && ID.test(authorization.reviewId || '') && typeof authorization.reviewer === 'string' && authorization.reviewer.length > 0 && Number.isFinite(authorization.approvedAt), 'A durable approved review is required before requesting delivery.');
   for (const key of ['candidateDigest', 'contractDigest', 'evidenceDigest']) need(authorization[key] === input[key], `The approved review refers to a different ${key}.`);
   await verifyArtifact(input.candidate);
-  need(input.candidate.digest === input.candidateDigest, 'The candidate differs from the approved artifact.');
+  if (input.candidate.schema === 'autoresearch.repository-candidate-reference.v1') {
+    need(input.scientificContract?.schema === REPOSITORY_CONTRACT_SCHEMA, 'A repository artifact reference requires its exact scientific contract.');
+    need(input.candidate.candidateDigest === input.candidateDigest && input.candidate.contractDigest === input.contractDigest && input.candidate.sourceDigest === input.scientificContract.source.snapshotDigest, 'The repository artifact reference differs from the approved source and candidate.');
+    need(input.candidate.trialId === input.trialId && GIT_OID.test(input.candidate.treeOid || '') && input.candidate.artifactAccess === 'separately-authorized', 'The repository artifact reference is incomplete.');
+    for (const key of ['snapshotDigest','manifestDigest','parentDigest','patchDigest']) need(HASH.test(input.candidate[key] || ''), `Repository handoff ${key} must be immutable.`);
+  } else need(input.candidate.digest === input.candidateDigest, 'The candidate differs from the approved artifact.');
   need(input.evidence && input.evidence.digest === input.evidenceDigest && input.evidence.contractDigest === input.contractDigest && input.evidence.candidateDigest === input.candidateDigest, 'Evidence references differ from the approved candidate and contract.');
   const context = await pinnedContext(input, { legacySource });
+  let repositoryValidation = {};
+  if (input.scientificContract?.schema === REPOSITORY_CONTRACT_SCHEMA) {
+    await verifyArtifact(input.validation, 'autoresearch.repository-validation.v1');
+    need(input.validation.status === 'passed' && input.validation.candidateDigest === input.candidateDigest && input.validation.contractDigest === input.contractDigest && input.validation.candidateId === input.trialId, 'Repository delivery requires passed final validation of the exact candidate.');
+    need(authorization.validationDigest === input.validation.digest, 'Repository approval must pin the independent final validation.');
+    for (const key of ['baselineEvidenceDigest','candidateEvidenceDigest']) need(HASH.test(input.validation[key] || ''), 'Final validation must pin both independently measured results.');
+    repositoryValidation = { validation: input.validation, validationDigest: input.validation.digest };
+  }
   // Only immutable descriptors travel here. Artifact fetch must be separately authorized.
   return createArtifact(DELIVERY_INTENT_SCHEMA, {
     protocol: DELIVERY_PROTOCOL, id: input.id, workspaceId: input.workspaceId, actor: input.actor,
     campaignId: input.campaignId, trialId: input.trialId, target: input.target, action: target.action,
     candidateDigest: input.candidateDigest, contractDigest: input.contractDigest, evidenceDigest: input.evidenceDigest,
     ...context,
+    ...repositoryValidation,
     candidate: input.candidate, evidence: { digest: input.evidenceDigest, contractDigest: input.contractDigest, candidateDigest: input.candidateDigest },
-    authorization: { reviewId: authorization.reviewId, reviewer: authorization.reviewer, decision: 'approved', approvedAt: authorization.approvedAt, candidateDigest: input.candidateDigest, contractDigest: input.contractDigest, evidenceDigest: input.evidenceDigest, ...(context.systemLinksDigest ? { systemLinksDigest: context.systemLinksDigest } : {}) },
+    authorization: { reviewId: authorization.reviewId, reviewer: authorization.reviewer, decision: 'approved', approvedAt: authorization.approvedAt, candidateDigest: input.candidateDigest, contractDigest: input.contractDigest, evidenceDigest: input.evidenceDigest, ...(context.systemLinksDigest ? { systemLinksDigest: context.systemLinksDigest } : {}), ...(repositoryValidation.validationDigest ? { validationDigest: repositoryValidation.validationDigest } : {}) },
     policy: { mergeAuthorized: false, productionDeployAuthorized: false, reauthorizeForChangedDigest: true },
   });
 }
@@ -139,6 +156,7 @@ export async function validateDeliveryReceipt(receipt, intent) {
   await verifyArtifact(receipt, DELIVERY_RECEIPT_SCHEMA);
   for (const [key, expected] of Object.entries({ protocol: DELIVERY_PROTOCOL, intentId: intent.id, intentDigest: intent.digest, workspaceId: intent.workspaceId, target: intent.target, action: intent.action, candidateDigest: intent.candidateDigest, contractDigest: intent.contractDigest, evidenceDigest: intent.evidenceDigest })) need(receipt[key] === expected, `Delivery receipt ${key} differs from its approved intent.`);
   if(receipt.systemLinksDigest!==undefined)need(receipt.systemLinksDigest===intent.systemLinksDigest,'Delivery receipt system links differ from its approved intent.');
+  if(intent.validationDigest)need(receipt.validationDigest===intent.validationDigest,'Repository delivery receipt must pin the approved independent validation.');
   need(typeof receipt.downstreamId === 'string' && receipt.downstreamId.length > 0 && receipt.downstreamId.length <= 256 && ['accepted', 'running', 'succeeded', 'failed', 'cancelled'].includes(receipt.status), 'Delivery receipt needs a downstream identity and status.');
   if (receipt.url) { let url; try { url = new URL(receipt.url); } catch { throw new DeliveryError('Delivery receipt URL is invalid.'); } need(url.protocol === 'https:' && !url.username && !url.password, 'Delivery receipt URLs must be HTTPS without credentials.'); }
   return true;

@@ -3,6 +3,10 @@ import { WorkspaceDO } from './workspace.js';
 import { trustedIdentity, workspaceName, campaignName, trialName, internalRequest } from './auth.js';
 export { WorkspaceDO };
 export { DeliveryDO } from './delivery-do.js';
+export { RepositoryCampaignDO, RepositoryTrialDO } from './repository-runtime.js';
+import { repositoryCampaignName } from './repository-runtime.js';
+import { repositoryRuntimeCapabilities, repositoryExampleInput, prepareRepositoryInput, repositoryEnvironment, REPOSITORY_RUNTIME_LIMITS } from './repository-inputs.js';
+import { importSourceAcquisition } from '../src/source-acquisition.js';
 import { createBenchmarkCampaignDefinition, evaluateBenchmarkCandidate, benchmarkCapabilities } from './scientific.js';
 import { DELIVERY_TARGETS, deliveryConfiguration } from './delivery.js';
 import { systemLinkCapabilities } from './system-links.js';
@@ -133,10 +137,45 @@ export default {
         const service=typeof env.RESEARCH_RUNNER?.fetch==='function'&&typeof env.RESEARCH_RUNNER_TOKEN==='string'&&env.RESEARCH_RUNNER_TOKEN.length>=32;
         const proposer=typeof env.RESEARCH_PROPOSER?.fetch==='function'&&typeof env.RESEARCH_PROPOSER_TOKEN==='string'&&env.RESEARCH_PROPOSER_TOKEN.length>=32;
         const capabilities={runners:[{kind:'synthetic',configured:true},{kind:'benchmark',id:'owned-retrieval-v1',configured:true},{kind:'service',configured:service}],proposer:{configured:proposer,models:String(env.RESEARCH_PROPOSER_MODELS||'').split(',').map(x=>x.trim()).filter(Boolean)},delivery:Object.fromEntries(Object.keys(DELIVERY_TARGETS).map(target=>[target,deliveryConfiguration(target,env)])),systemLinks:systemLinkCapabilities(),datasets:{executable:true,customRunner:'benchmark',sealedSplits:true},search:{schema:SEARCH_POLICY_SCHEMA,methods:SEARCH_METHODS,executableRunners:['benchmark'],legacyDefaultsPreserved:true},repositoryPlans:repositoryCapabilities()};
-        return json(result({ workspaceId:identity.workspaceId,actor:identity.actor,role:identity.role,capabilities,runtime:{...RUNTIME,availableRunners:capabilities.runners.filter(r=>r.configured).map(r=>r.kind)} }));
+        capabilities.repositoryExecution = repositoryRuntimeCapabilities(env);
+        if (capabilities.repositoryExecution.configured) capabilities.runners.push({ kind: 'repository', id: 'workerd-module-v1', configured: true });
+        return json(result({ workspaceId:identity.workspaceId,actor:identity.actor,role:identity.role,capabilities,runtime:{...RUNTIME,classes:capabilities.repositoryExecution.configured?[...RUNTIME.classes,'RepositoryCampaignDO','RepositoryTrialDO']:RUNTIME.classes,availableRunners:capabilities.runners.filter(r=>r.configured).map(r=>r.kind)} }));
       }
       if (url.pathname === '/api/benchmarks' && request.method === 'GET') return json(result({benchmarks:[await benchmarkCapabilities()]}));
       if (url.pathname === '/api/paradigms' && request.method === 'GET') return json(result({search:{schema:SEARCH_POLICY_SCHEMA,methods:SEARCH_METHODS},repositoryPlans:repositoryCapabilities(),recipes:REPOSITORY_RECIPES,repositoryKinds:REPOSITORY_KINDS,commandTemplates:REPOSITORY_STACKS}));
+      if (url.pathname === '/api/repository/capabilities' && request.method === 'GET') return json(result({ capabilities: repositoryRuntimeCapabilities(env) }));
+      if (url.pathname === '/api/repository/example' && request.method === 'GET') return json(result(await repositoryExampleInput()));
+      if (url.pathname === '/api/repository/source-acquisition' && request.method === 'POST') {
+        try { return json(result({ source: await importSourceAcquisition(await readJson(request, REPOSITORY_RUNTIME_LIMITS.requestBytes)), provenance: 'verified-imported-snapshot', providerAccessVerified: false })); }
+        catch (error) { if (error instanceof HttpError) throw error; fail(error.status || 422, error.message || 'The complete Source snapshot could not be verified.'); }
+      }
+      if (url.pathname === '/api/repository/runs') {
+        if (request.method === 'GET') { const response = await identity.stub.fetch(new Request('https://durable.internal/repository-runs', { headers: { 'x-research-actor': identity.actor } })); const value = await response.json(); return json({ ...value, capabilities: repositoryRuntimeCapabilities(env) }, response.status); }
+        if (request.method === 'POST') {
+          if (!env.REPOSITORY_CAMPAIGNS || !env.REPOSITORY_TRIALS) fail(503, 'Repository Durable Object bindings are unavailable.');
+          const body = await readJson(request, REPOSITORY_RUNTIME_LIMITS.requestBytes);
+          if (!KEY.test(body.idempotencyKey || '') || Object.keys(body).some(key => !['name','input','idempotencyKey'].includes(key))) fail(422, 'Use a stable command key, experiment name and input bundle.');
+          if (typeof body.name !== 'string' || !body.name.trim() || body.name.length > 160) fail(422, 'Give the repository experiment a bounded name.');
+          try { await prepareRepositoryInput(body.input, { environment: repositoryEnvironment(env) }); } catch (error) { fail(error.status || 422, error.message || 'Repository input verification failed.'); }
+          const id = `repo-${(await hashArtifact({ actor: identity.actor, workspaceId: identity.workspaceId, key: body.idempotencyKey })).slice(7,31)}`;
+          const reserve = await identity.stub.fetch(internalRequest('/reserve-repository', { id, actor: identity.actor })); if (!reserve.ok) return reserve;
+          return env.REPOSITORY_CAMPAIGNS.getByName(repositoryCampaignName(identity.workspaceId,id)).fetch(internalRequest('/initialize', { ...body, id, workspaceId: identity.workspaceId, actor: identity.actor }));
+        }
+        fail(405, 'Method not allowed.');
+      }
+      const repositoryRoute = /^\/api\/repository\/runs\/([A-Za-z0-9_-]{1,80})(?:\/(actions|stream|events|trials)(?:\/([A-Za-z0-9_-]{1,80}))?)?$/.exec(url.pathname);
+      if (repositoryRoute) {
+        if (!env.REPOSITORY_CAMPAIGNS || !env.REPOSITORY_TRIALS) fail(503, 'Repository Durable Object bindings are unavailable.');
+        const [, id, operation, candidateId] = repositoryRoute, stub = env.REPOSITORY_CAMPAIGNS.getByName(repositoryCampaignName(identity.workspaceId,id));
+        if (candidateId && operation !== 'trials') fail(404, 'Not found.');
+        if (request.method === 'GET' && operation !== 'actions') {
+          const target = new URL(`https://durable.internal/${operation === 'trials' && candidateId ? `trials/${candidateId}` : operation || 'snapshot'}`); target.search = url.search;
+          const headers = { 'x-research-actor': identity.actor }; if (operation === 'stream') headers.upgrade = request.headers.get('upgrade') || '';
+          return stub.fetch(new Request(target,{headers}));
+        }
+        if (request.method === 'POST' && operation === 'actions') { const body = await readJson(request, 32 * 1024); return stub.fetch(internalRequest('/actions', { ...body, actor: identity.actor, workspaceId: identity.workspaceId, role: identity.role })); }
+        fail(405, 'Method not allowed.');
+      }
       const workspaceRoute = /^\/api\/workspace(?:\/(commands|stream|audit))?$/.exec(url.pathname);
       if (workspaceRoute) {
         const operation = workspaceRoute[1] || 'snapshot';

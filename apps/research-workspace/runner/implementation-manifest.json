@@ -1,0 +1,56 @@
+{
+  "schema": "autoresearch.repository-implementation.v1",
+  "files": [
+    {
+      "path": "runner/cloudflare-loader.js",
+      "bytes": 2352,
+      "digest": "sha256:90aa2c7b97c8384b34faff6bbafb2a5215fa97f87cf2addbf5c604847d00a7cb"
+    },
+    {
+      "path": "runner/isolate.js",
+      "bytes": 5996,
+      "digest": "sha256:2f88354853b9598658390549704780b8d9dfcf5e1531c33cc6348bdb94aa7eef"
+    },
+    {
+      "path": "runner/owned-fixtures.js",
+      "bytes": 2414,
+      "digest": "sha256:30d2a5e977e292872859d55f1699ff8b523c6f44820543dd0c218c5eea9e7525"
+    },
+    {
+      "path": "runner/profile.js",
+      "bytes": 12142,
+      "digest": "sha256:88b7ed6fae0c50c136391bb3dcb82cb06dfee0cb77de1fa6f5211ff34e96dbeb"
+    },
+    {
+      "path": "runner/protocol.js",
+      "bytes": 7656,
+      "digest": "sha256:01544337c135ca6d9336dc81c669ebe83bb6f65ab472a450b8eb0eef92e57596"
+    },
+    {
+      "path": "src/repository-contract.js",
+      "bytes": 62134,
+      "digest": "sha256:0cc69062464f54c62695121686751a32f681ec2d3445110cc2db0fdd8e29ad66"
+    },
+    {
+      "path": "src/repository-recipes.js",
+      "bytes": 26143,
+      "digest": "sha256:8a251200b3a2444e28903ab656d8379b5ba8c40ae6e0f54f87382e46957ccdb7"
+    },
+    {
+      "path": "src/scientific-contract.js",
+      "bytes": 28508,
+      "digest": "sha256:6a9403d99876470394f42cdb174a68a976f6c2dd9dd35c20cdd012313496a9cf"
+    },
+    {
+      "path": "src/search-policy.js",
+      "bytes": 9749,
+      "digest": "sha256:10c481bbcd945f81ceafc59aef1d5eddad407747c8e0e952903bcabf42c54221"
+    },
+    {
+      "path": "src/system-links.js",
+      "bytes": 11642,
+      "digest": "sha256:f6369a94cfec4ca7f662ca80e69e1798ee360059e01d7777fc8a905de728a966"
+    }
+  ],
+  "digest": "sha256:30477ae1bff5b0d0666a6d5d5c8edfedfe2a6bb22ab5b21f9d8e6034d2801f08"
+}

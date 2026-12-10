@@ -1,10 +1,10 @@
 # Autoresearch: product and architecture
 
-Status: durable measured retrieval workspace, repository experiment planning, and explicitly marked future production extensions. Updated December 10, 2026. [IMPLEMENTATION-STATUS.md](IMPLEMENTATION-STATUS.md) records executable capabilities; [DEPLOYMENT.md](DEPLOYMENT.md) records the hosted release.
+Status: durable measured retrieval and bounded JavaScript repository execution, broader repository planning, and explicitly marked production extensions. Updated December 10, 2026. [IMPLEMENTATION-STATUS.md](IMPLEMENTATION-STATUS.md) records executable capabilities; [DEPLOYMENT.md](DEPLOYMENT.md) records the hosted release.
 
 ## Purpose
 
-Autoresearch is a dedicated workspace for defining and running measurable improvement searches. A user can define ranked goals and guardrails, authorize a bounded owned-retrieval search, follow experiments, understand regressions, and review exact candidate evidence. Frontend, backend, and full-stack repository recipes extend that setup into durable plans; their code execution requires a separately installed repository evaluator. Autoresearch sits beside Atlas and ADLC/bob as its own application, with explicit KanBanger project, Source repository, and Runway deployment context.
+Autoresearch is a dedicated workspace for defining and running measurable improvement searches. A user can define ranked goals and guardrails, authorize a bounded retrieval or JavaScript-module search, follow experiments, understand regressions, and review exact candidate evidence. Frontend, backend and full-stack recipes extend that setup into durable plans; broader browser, package, API-load and database measurements need their own installed evaluators. Autoresearch sits beside Atlas and ADLC/bob as its own application, with explicit KanBanger project, Source repository and Runway deployment context.
 
 The central question is: **what improved, against which evidence, within which constraints?** A higher average score alone is insufficient. The interface should expose affected cases, cost, latency, variability, and mandatory checks alongside the proposed change.
 
@@ -26,9 +26,9 @@ Keeping a candidate advances the search. Promoting it changes the approved basel
 
 The React and Cloudflare Kumo UI covers campaigns, candidate comparisons, datasets, scorers, runs, review decisions, and integration boundaries. A shared authorized backend persists workspace drafts, experiments, trial evidence, and review records. The interface targets desktop, tablet, and phone use; each release records the actual interactive/device verification performed.
 
-Measured experiments execute a bounded lexical-retrieval evaluator and retain actual observations and receipts. A separate explicit synthetic mode remains illustrative. Repository plans save and export setup without execution; provider-reference cards do not establish a live connection or a completed deployment. The installed benchmark does not execute arbitrary code, change repositories, or call a paid model. External execution and delivery require their configured authorized adapters.
+Measured retrieval experiments execute a bounded lexical evaluator and retain actual observations and receipts. **Repositories** adds source import/preparation, explicit baseline and search actions, exact candidate inspection, final validation, approval and preview handoff. Its installed `workerd-module-v1` evaluator compiles a single JavaScript ES module and checks independent fixtures outside the candidate isolate. It measures actual module bytes and command execution, with no candidate network access or provider credentials. A separate synthetic mode remains illustrative.
 
-The review path is campaign → candidate → matched case comparison → supporting evidence → decision. Six bounded search methods operate on the retrieval domain; selection policy and concurrency are separate. Repository recipes define what a future code evaluator must measure for page speed, accessibility, bundles, APIs, databases, resource use, and full-stack journeys. [REPOSITORY-PARADIGMS.md](REPOSITORY-PARADIGMS.md) contains the current recipe/search semantics and remaining execution plan.
+The review path is campaign → candidate → matched case comparison → supporting evidence → decision. Six search methods operate on retrieval configurations or supplied finite repository file alternatives; selection policy and concurrency are separate. Repository plans still save/export with `executionStatus: not-executed`. Provider-reference cards and verified Source bytes do not establish current provider access or a completed deployment. [REPOSITORY-EXECUTION.md](REPOSITORY-EXECUTION.md) defines the executable module workflow; [REPOSITORY-PARADIGMS.md](REPOSITORY-PARADIGMS.md) retains broader evaluator requirements.
 
 ## Production ownership
 
@@ -49,7 +49,7 @@ Braintrust should be an adapter rather than a required source of identity for ev
 
 ## Proposed Cloudflare and Effect architecture
 
-The current implementation uses four SQLite Durable Object classes: WorkspaceDO, CampaignDO, TrialDO, and DeliveryDO. They own authorization/discovery, search coordination, per-trial execution, and downstream intent recovery respectively. [BACKEND.md](BACKEND.md) is the implementation reference. The Workflows, Queues, D1, R2, and Effect allocations below remain proposed extensions and must not be inferred from a recipe or connection label.
+The current implementation uses six SQLite Durable Object classes. WorkspaceDO owns authorization/discovery; CampaignDO/TrialDO retain retrieval and synthetic authority; RepositoryCampaignDO/RepositoryTrialDO coordinate repository groups and isolated assignments; DeliveryDO recovers approved downstream intents. Repository classes are added through migration `v4` without rewriting retrieval history. [BACKEND.md](BACKEND.md) is the implementation reference. The Workflows, Queues, D1, R2 and Effect allocations below remain proposed extensions.
 
 A Workers API and remote MCP surface expose the same commands and queries. Effect services provide typed domain operations, validation, error handling, and replaceable provider clients; select and pin the supported Effect version during implementation. This document does not claim an Effect backend already exists.
 

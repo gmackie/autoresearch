@@ -1,8 +1,18 @@
 # Measured runners and search lanes
 
-The implementation distinguishes three execution modes. The existing `synthetic` mode remains an explicit demonstration. `benchmark` executes the owned lexical retrieval evaluator against actual versioned cases. `service` uses an authenticated, configured Worker service binding; it never substitutes synthetic measurements when that service is absent or unavailable. Both measured modes currently use the retrieval scientific/candidate contract.
+The implementation distinguishes synthetic demonstrations, measured retrieval runners and a separate repository execution profile. `benchmark` executes the owned lexical retrieval evaluator against versioned cases. `service` uses an authenticated Worker service binding and the same retrieval contract; it never substitutes synthetic measurements when unavailable. The installed `workerd-module-v1` repository profile has its own contract, assignment and evidence schemas.
 
-Repository recipes use the separate `repository-plan` definition mode. They can be saved and exported, but execution is unavailable until a compatible code runner and independent repository evaluator are installed. A Lighthouse, Playwright, k6, or language command in a plan is a specification, not a configured tool. [REPOSITORY-PARADIGMS.md](REPOSITORY-PARADIGMS.md) defines the recipe schemas, readiness gates, and concrete repository runner rollout.
+Repository recipes retain the `repository-plan` definition mode and `not-executed` exports. The Repositories workflow accepts a separate executable input for the installed module profile. A Lighthouse, Playwright, k6, package or language command in a generic plan still requires a compatible adapter. [REPOSITORY-PARADIGMS.md](REPOSITORY-PARADIGMS.md) defines the broader recipe gates; [REPOSITORY-EXECUTION.md](REPOSITORY-EXECUTION.md) is the current module execution contract.
+
+## Isolated repository module profile
+
+`runner/profile.js` installs `workerd-module-v1`: one UTF-8 JavaScript ES module, a configurable entrypoint/export, private development and holdout fixtures, and exact `autoresearch-js build`, `test` and `evaluate` adapter commands at repository root. The profile compiles the actual code, invokes its export and compares results in the host evaluator. Expected answers, provider credentials and control-plane bindings never enter candidate isolates; the production Worker Loader denies outbound network and subrequests.
+
+The profile binds required-case failures, exact entry-module gzip bytes, compile/suite elapsed time and flakiness. Warmups are excluded from measurement summaries while their correctness failures still block eligibility. Missing or skipped commands remain explicit. This supports pure utility modules from frontend, backend and shared repositories; it does not install dependencies, transpile TypeScript, run an application server, browser or database.
+
+`autoresearch.repository-runner.v1` assignments bind workspace/run/trial, attempt, exact source/candidate/parent, contract, workload, environment, search step and deadline. RepositoryCampaignDO stores complete comparison groups before dispatch; RepositoryTrialDO owns each immutable development or holdout assignment. Duplicate submission reuses its identity. An interrupted execution fails rather than automatically rerunning; cancellation and lease expiry fence late completion. The execution lease is at most 60 seconds within a five-minute admission deadline.
+
+The module runner makes no external paid calls. External charge is zero while platform compute remains unpriced. Source import verifies bytes and canonical Git identities, not current provider authority. Additional profiles and externally authorized model-generated edits need their own adapters; the retrieval service protocol remains unchanged.
 
 ## Owned benchmark
 
@@ -14,15 +24,15 @@ An assignment is persisted before execution. Its digest covers workspace/campaig
 
 ## Search methods, parallel lanes, and islands
 
-Explicit versioned search policies support six methods on the owned retrieval domain: greedy hill climb, best of N, coordinate sweep, random search, random restart, and a continuous elitist beam archive. Search method, ranked selection policy, and swarm concurrency are independent settings. The exact bounded algorithm semantics are documented in [REPOSITORY-PARADIGMS.md](REPOSITORY-PARADIGMS.md#runnable-search-methods).
+Explicit versioned search policies support six methods on owned retrieval configurations and finite repository file alternatives: greedy hill climb, best of N, coordinate sweep, random search, random restart and a continuous elitist beam archive. Search method, ranked selection policy and swarm concurrency are independent settings. Repository domains permit one to eight file coordinates and bounded exact replacements; admission checks every possible combination's size without enumerating the domain. The bounded algorithm semantics are documented in [REPOSITORY-PARADIGMS.md](REPOSITORY-PARADIGMS.md#runnable-search-methods).
 
 Best-of-N and coordinate cohorts freeze their parent and withhold partial members from selection until the cohort resolves. Remaining trial/budget capacity can shorten a cohort; manual stop records a truncated cohort rather than inventing missing evidence. Random restart retains a lane trajectory and the global best separately. Beam width bounds distinct eligible parent configurations; it is not the count of in-flight workers. Seeded proposals and admitted operators are deterministic from their pinned inputs.
 
-The shared engine admits one trial per available lane and reserves before dispatch. Each trial has its own TrialDO. Parallel lanes propose from an admitted parent and cannot rewrite their ancestry when another result wins. Island lanes initially select parents within the same island; the measured engine allows migration of the best eligible candidate from another island after a configured `runner.migrationInterval` (default five completed trials). Migration source and target are recorded on the admitted trial.
+The retrieval engine admits one trial per available lane and reserves before dispatch. Each trial has its own TrialDO. Parallel lanes cannot rewrite admitted ancestry when another result wins. Retrieval islands allow eligible migration after the configured `runner.migrationInterval` (default five completed trials), with source and target recorded. Repository islands use distinct parent scopes and immutable group ownership; they do not imply a configured model collaborator or provider migration service.
 
 Local proposals change an allowed retrieval configuration field; random methods sample the declared bounded retrieval domain. Candidate and configuration digests are separate: two proposals can share a configuration while retaining different ancestry. Exact repeats cannot improve a strictly ordered incumbent; they remain visible evidence. A checkpoint records contract, configuration, candidate, parent and lane identity. Explicit policies additionally bind search policy and admitted step/operator identity through assignments, receipts, and checkpoints. Records without a search policy retain the historical proposer and scientific representation.
 
-The beam archive and island lanes are not differential evolution or genetic programming. Model-directed collaborators require the separately configured proposer or external runner. None of these search methods installs arbitrary repository code execution.
+The beam archive and island lanes are not differential evolution or genetic programming. Model-directed collaborators require a separately configured proposer or external runner. Search settings cannot create an unavailable execution profile or metric adapter.
 
 ## External runner protocol
 
@@ -39,7 +49,7 @@ The `service` runner requires `RESEARCH_RUNNER` and the server-only secret `RESE
 
 Responses echo protocol, assignment ID and digest, epoch and attempt. A completed response includes an immutable result artifact and receipt. The adapter verifies contract/candidate identity and observation digest, requires measured objective values, and rejects a changed handle or incompatible result. Transport retries retain the assignment; an ambiguous submission triggers status reconciliation instead of a new trial or blind resubmission. Provider execution must obey the advertised allowance contract; local validation alone cannot enforce an external invoice ceiling.
 
-This protocol currently pins the owned retrieval candidate/scorer schemas and `userCode: false`. A repository executor needs a separately versioned candidate tree/patch schema, actual source/workload/environment identities, independently verified metric adapters, and explicit code-execution capabilities. Do not expand this protocol by relabeling arbitrary output as retrieval evidence or weakening its artifact checks. The immutable evaluator capsule and stored retrieval receipts must keep replaying unchanged.
+This service protocol pins the owned retrieval candidate/scorer schemas and `userCode: false`. The installed module executor uses the separate repository protocol described above, with source/workload/environment identities and tree/patch artifacts. Additional repository runners must implement that boundary or a separately versioned compatible profile. Do not relabel arbitrary output as retrieval evidence or weaken its checks; the immutable evaluator capsule and stored retrieval receipts replay unchanged.
 
 ## Accounting and cancellation
 
@@ -58,3 +68,5 @@ This adapter is implemented and tested with an isolated binding. It is not autom
 ## Verification
 
 `node scripts/check-runner.mjs` covers actual measurements, clean reruns, assignment/lease validation, cancellation, financial reservations, authenticated service behavior, ambiguous transport, receipt validation, overrun handling and the model allowlist. `node scripts/integration/check-workspace.mjs` exercises the owned benchmark through actual workerd, two concurrent lanes, persisted TrialDO state, the workspace feed, holdout gating and process restart. Existing synthetic engine checks are retained.
+
+Repository contract/search/input/source checks cover protected mutations, pinned commands, scorer units and aggregation, full domains and serialized-size bounds. `scripts/integration/check-repository-execution.mjs` executes the module adapter in actual workerd; `scripts/integration/check-repository-runtime.mjs` exercises the new DO workflow, complete groups, holdout, approval, blocked delivery, pagination, cancellation and restart. The evaluator implementation manifest is checked during build. Use the release and qualification records for observed outcomes and environment limits.
