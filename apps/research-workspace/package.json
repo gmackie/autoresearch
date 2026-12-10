@@ -11,7 +11,7 @@
     "check:ui": "node scripts/check-ui.mjs",
     "check:runtime": "node scripts/check-runtime-client.mjs",
     "check:proxy": "node scripts/check-site-worker.mjs",
-    "check": "npm run check:evaluator && npm run check:engine && npm run check:system-links && npm run check:recipes && npm run check:search && npm run check:scientific && npm run check:runner && npm run check:delivery && npm run check:ui && npm run check:runtime && npm run check:workspace-client && npm run check:mcp && npm run check:proxy && npm run check:repository-contract && npm run check:repository-search && npm run check:repository-inputs && npm run check:source-acquisition && npm run check:repository-ui && npm run check:repository-settings",
+    "check": "npm run check:evaluator && npm run check:engine && npm run check:system-links && npm run check:recipes && npm run check:search && npm run check:scientific && npm run check:runner && npm run check:delivery && npm run check:ui && npm run check:runtime && npm run check:workspace-client && npm run check:mcp && npm run check:proxy && npm run check:repository-contract && npm run check:repository-search && npm run check:repository-inputs && npm run check:source-acquisition && npm run check:repository-ui && npm run check:repository-settings && npm run check:monitor",
     "check:backend": "node scripts/integration/check-backend.mjs",
     "check:workerd": "node scripts/integration/check-workerd.mjs",
     "check:bridge": "node scripts/integration/check-site-bridge.mjs",
@@ -43,7 +43,8 @@
     "check:repository-pin": "node scripts/pin-repository-runner.mjs",
     "check:repository-execution": "node scripts/integration/check-repository-execution.mjs",
     "check:repository-runtime": "node scripts/integration/check-repository-runtime.mjs",
-    "check:repository-settings": "node scripts/check-repository-settings.mjs"
+    "check:repository-settings": "node scripts/check-repository-settings.mjs",
+    "check:monitor": "node scripts/check-monitor.mjs"
   },
   "dependencies": {
     "@cloudflare/kumo": "^2.19.1",
