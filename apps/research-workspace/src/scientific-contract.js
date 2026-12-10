@@ -2,6 +2,8 @@
  * Scientific identity shared by the UI, coordinator, and owned evaluator.
  * No evaluation cases, model credentials, or executable user code belong here.
  */
+import { hasSystemLinks, normalizeSystemLinks, systemLinksDigestInput, validateSystemLinks } from './system-links.js';
+
 export const SCIENTIFIC_SCHEMA = 'autoresearch.scientific-contract.v1';
 export const CANDIDATE_SCHEMA = 'autoresearch.retrieval-candidate.v1';
 export const DATASET_SCHEMA = 'autoresearch.retrieval-dataset.v1';
@@ -94,7 +96,7 @@ export const RETRIEVAL_PRESET = immutable({
 export function createBenchmarkCampaignInput(options = {}) {
   const input = options.optimization ? { ...options, ...options.optimization } : options;
   const defaults = JSON.parse(JSON.stringify(RETRIEVAL_PRESET));
-  return { ...defaults, ...input, stop: { ...defaults.stop, ...input.stop }, swarm: { ...defaults.swarm, ...input.swarm }, runner: { kind: 'benchmark', id: BENCHMARK_ID } };
+  return { ...defaults, ...input, ...(input.systemLinks !== undefined ? { systemLinks: normalizeSystemLinks(input.systemLinks) } : {}), stop: { ...defaults.stop, ...input.stop }, swarm: { ...defaults.swarm, ...input.swarm }, runner: { kind: 'benchmark', id: BENCHMARK_ID } };
 }
 
 export function normalizeCandidateConfig(config = {}) {
@@ -167,6 +169,15 @@ export function validateScientificContract(contract) {
     if (!ID.test(rule.id || '') || !ID.test(rule.metric || '') || !['hard', 'soft'].includes(rule.severity) || !['<=', '>=', '<', '>', '==', '!='].includes(rule.operator)) errors.push('A guardrail definition is invalid.');
     if (rule.severity === 'hard' && (!rule.measurement || !HASH.test(rule.measurement.scorerDigest || ''))) errors.push(`Hard guardrail ${rule.id} is unbound.`);
   }
+  if (Object.hasOwn(contract, 'systemLinks') || Object.hasOwn(contract, 'systemLinksDigest')) {
+    try {
+      errors.push(...validateSystemLinks(contract.systemLinks).map(issue => issue.message));
+      const links = systemLinksDigestInput(contract.systemLinks);
+      if (!hasSystemLinks(links)) errors.push('Empty system links must be omitted from scientific identity.');
+      if (canonicalJson(links) !== canonicalJson(contract.systemLinks)) errors.push('Scientific system links must contain canonical identity fields only.');
+      if (!HASH.test(contract.systemLinksDigest || '')) errors.push('A system links digest is required.');
+    } catch { errors.push('Scientific system links are invalid.'); }
+  }
   return errors;
 }
 export async function createScientificContract(raw, { dataset, baselineCandidate, environment, version = 1, parentDigest = null } = {}) {
@@ -174,6 +185,11 @@ export async function createScientificContract(raw, { dataset, baselineCandidate
   requireValue(Array.isArray(raw.objectives) && raw.objectives.length > 0 && raw.objectives.length <= SCIENTIFIC_LIMITS.maxObjectives, 'Choose between 1 and 16 objectives.');
   requireValue(Array.isArray(raw.constraints) && raw.constraints.length <= 32, 'Choose at most 32 guardrails.');
   requireValue(HASH.test(parentDigest || '') || parentDigest === null, 'Parent scientific digest is invalid.');
+  const linkErrors = validateSystemLinks(raw.systemLinks);
+  if (linkErrors.length) throw new ScientificContractError('System links are invalid.', linkErrors.map(issue => issue.message));
+  const systemLinks = systemLinksDigestInput(raw.systemLinks);
+  // An absent/empty link set preserves previously recorded scientific digests.
+  const linkedContext = hasSystemLinks(systemLinks) ? { systemLinks, systemLinksDigest: await hashArtifact(systemLinks) } : {};
   const objectives = [];
   for (const [index, goal] of raw.objectives.entries()) {
     requireValue(plain(goal) && ID.test(goal.metric || '') && typeof goal.label === 'string' && goal.label.length > 0 && goal.label.length <= 160, `Objective ${index + 1} needs a label and valid metric key.`);
@@ -200,6 +216,7 @@ export async function createScientificContract(raw, { dataset, baselineCandidate
     selectionStrategy: raw.selectionStrategy || 'lexicographic',
     selectionPolicy: { id: raw.selectionStrategy || 'lexicographic', version: 1, ties: 'exact-numeric', reference: 'recorded-incumbent', hardGuardrailsFirst: true },
     dataset, baseline: baselineCandidate, environment,
+    ...linkedContext,
     mutationScope: { kind: 'retrieval-configuration', allowedKeys: Object.keys(BASELINE_CONFIGURATION).sort(), candidateSchema: CANDIDATE_SCHEMA },
   });
   const errors = validateScientificContract(contract);
@@ -210,6 +227,7 @@ export async function verifyScientificContract(contract) {
   const errors = validateScientificContract(contract);
   if (errors.length) throw new ScientificContractError('The scientific contract is invalid.', errors);
   await verifyArtifact(contract, SCIENTIFIC_SCHEMA);
+  if (contract.systemLinks) requireValue(contract.systemLinksDigest === await hashArtifact(systemLinksDigestInput(contract.systemLinks)), 'System links digest does not match the pinned context.');
   await verifyArtifact(contract.baseline, CANDIDATE_SCHEMA);
   normalizeCandidateConfig(contract.baseline.configuration);
   for (const goal of contract.objectives) {

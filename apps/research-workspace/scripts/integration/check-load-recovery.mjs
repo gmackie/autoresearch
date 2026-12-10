@@ -1,15 +1,15 @@
 // Bounded contention/recovery smoke, not a production throughput or cost claim.
 import assert from 'node:assert/strict';
 import { rm } from 'node:fs/promises';
-import { build } from 'esbuild';
+import { buildBackendModules } from '../build-backend.mjs';
 import { Miniflare, Log, LogLevel, convertV4MiniflareOptions } from 'miniflare';
 import { createBenchmarkCampaignInput } from '../../src/scientific-contract.js';
 import { projectPath, tempDirectory, compatibilityDate, waitUntil } from './helpers.mjs';
 
 const directory = await tempDirectory('autoresearch-load-recovery-');
-const bundle = await build({ entryPoints: [projectPath('backend/worker.js')], bundle: true, write: false, format: 'esm', platform: 'browser', external: ['cloudflare:workers'], target: 'es2022' });
+const bundle = await buildBackendModules();
 const token = crypto.randomUUID() + crypto.randomUUID();
-const options = { ...convertV4MiniflareOptions({ name: 'load-recovery', modules: true, script: bundle.outputFiles[0].text, compatibilityDate, cf: false, bindings: { RESEARCH_SERVICE_TOKEN: token }, durableObjects: { WORKSPACES: { className: 'WorkspaceDO', useSQLite: true }, CAMPAIGNS: { className: 'CampaignDO', useSQLite: true }, TRIALS: { className: 'TrialDO', useSQLite: true }, DELIVERIES: { className: 'DeliveryDO', useSQLite: true } }, resourcePersistencePath: directory, log: new Log(LogLevel.ERROR), outboundService: () => new Response('External requests disabled', { status: 503 }) }), enableDevRegistry: false };
+const options = { ...convertV4MiniflareOptions({ name: 'load-recovery', modules: bundle.modules, modulesRoot: bundle.modulesRoot, compatibilityDate, cf: false, bindings: { RESEARCH_SERVICE_TOKEN: token }, durableObjects: { WORKSPACES: { className: 'WorkspaceDO', useSQLite: true }, CAMPAIGNS: { className: 'CampaignDO', useSQLite: true }, TRIALS: { className: 'TrialDO', useSQLite: true }, DELIVERIES: { className: 'DeliveryDO', useSQLite: true } }, resourcePersistencePath: directory, log: new Log(LogLevel.ERROR), outboundService: () => new Response('External requests disabled', { status: 503 }) }), enableDevRegistry: false };
 const owners = Array.from({ length: 6 }, (_, i) => `smoke-owner-${i + 1}`);
 const campaigns = owners.flatMap(owner => [1, 2].map(index => ({ owner, id: `bounded-${index}` })));
 let mf; const sockets = [], frames = new Map(), workspaceIds = new Map(), timings = [];

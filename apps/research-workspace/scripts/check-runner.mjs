@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { createBenchmarkCampaignDefinition, evaluateBenchmarkCandidate } from '../backend/scientific.js';
 import { createArtifact, hashArtifact, verifyArtifact } from '../src/scientific-contract.js';
 import { admitTrial, advanceTrialRecord, applyContractChange, cancelResearchTrial, createResearchCampaign, reconcileTrialUsage, setCampaignExecution, settleTrial, upgradeResearchState } from '../src/research-engine.js';
-import { RECEIPT_SCHEMA, RUNNER_PROTOCOL, RunnerError, cancelRunner, pollRunner, prepareRunnerAssignment, reconcileRunnerUsage, requestModelProposal, resolveRunner, runBenchmarkTrial, runOwnedTrial, submitRunner, validateRunnerReceipt } from '../backend/runner.js';
+import { RECEIPT_SCHEMA, RUNNER_PROTOCOL, RunnerError, cancelRunner, pollRunner, prepareRunnerAssignment, reconcileRunnerUsage, requestModelProposal, resolveRunner, runBenchmarkTrial, runOwnedTrial, submitRunner, validateRunnerReceipt, verifyRunnerAssignment } from '../backend/runner.js';
 
 let passed = 0;
 async function check(label, run) { await run(); console.log(`PASS ${label}`); passed++; }
@@ -45,6 +45,23 @@ await check('Changed assignment contents and expired leases cannot execute', asy
   await assert.rejects(() => runOwnedTrial(assignment, { now: assignment.deadline + 1 }), /deadline|allowance/);
   const changed = structuredClone(assignment); changed.candidate.configuration.topK = 5;
   await assert.rejects(() => runOwnedTrial(changed, { now }), /digest/);
+});
+await check('Runner context follows the exact scientific pins and rejects campaign or assignment drift', async () => {
+  const links = { source: { repositoryId: 'repo-runner', revision: '1'.repeat(40), repositoryName: 'Editable name' }, runway: { workspaceId: 'runway-workspace', deploymentId: 'observed-reference' } };
+  const linkedDefinition = await createBenchmarkCampaignDefinition({ systemLinks: links });
+  const linkedCampaign = createResearchCampaign(linkedDefinition, { id: 'linked-runner', now });
+  const linkedTrial = admit(fresh(linkedCampaign), 'linked-admit').trial;
+  const linkedAssignment = await prepareRunnerAssignment({ campaign: linkedCampaign, trial: linkedTrial, now });
+  assert.deepEqual(linkedAssignment.systemLinks, linkedCampaign.scientificContract.systemLinks);
+  assert.equal(linkedAssignment.systemLinks.source.repositoryName, undefined);
+  const output = await runOwnedTrial(linkedAssignment, { now });
+  assert.equal(output.systemLinksDigest, linkedAssignment.systemLinksDigest);
+  assert.equal(output.receipt.systemLinksDigest, linkedAssignment.systemLinksDigest);
+  assert.equal(output.checkpoint.systemLinksDigest, linkedAssignment.systemLinksDigest);
+  const drift = { ...linkedCampaign, systemLinks: { ...linkedCampaign.systemLinks, source: { ...links.source, revision: '2'.repeat(40) } } };
+  await assert.rejects(() => prepareRunnerAssignment({ campaign: drift, trial: linkedTrial, now }), /system links differ/);
+  const forged = await createArtifact(linkedAssignment.schema, { ...linkedAssignment, systemLinks: { ...linkedAssignment.systemLinks, source: { ...linkedAssignment.systemLinks.source, revision: '3'.repeat(40) } } });
+  await assert.rejects(() => verifyRunnerAssignment(forged, { now }), /system links differ/);
 });
 await check('Real work never advances through the synthetic timer or falls back', () => {
   assert.equal(advanceTrialRecord(admitted.trial, campaign, now + 60000), admitted.trial);

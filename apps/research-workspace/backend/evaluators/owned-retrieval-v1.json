@@ -1,0 +1,357 @@
+{
+  "schema": "autoresearch.evaluator-capsule.v1",
+  "name": "owned-retrieval-v1",
+  "module": "backend/evaluators/owned-retrieval-v1.mjs",
+  "sourceFixture": "scripts/fixtures/runtime-before-system-links.mjs",
+  "sourceWorkerDigest": "sha256:3afed61ce9eb6754d5fb67ec09f7ab0c1ccf3741e74d87796704bc2827443ec4",
+  "sourceCommit": "5f08e1d554210c8788de9fd481dc02d6927cfb1d",
+  "harnessDigest": "sha256:1f451c65032481b2538e80fc6ab9fffff57fee28c685b3b01ff6aca07d0bdba0",
+  "capsuleDigest": "sha256:281171ef25c33e2e8aa3b043cfa33cd1c81613a77c627b0fc487c37c62a206cf",
+  "bytes": 31266,
+  "roots": {
+    "evaluatorEnvironment": "Rt",
+    "evaluateBenchmarkCandidate": "Ne",
+    "getBenchmarkDatasetManifest": "Ze",
+    "analyzeObservations": "fa",
+    "ownedDataset": "St"
+  },
+  "globals": [
+    "Array",
+    "Error",
+    "JSON",
+    "Map",
+    "Math",
+    "Number",
+    "Object",
+    "Promise",
+    "Set",
+    "String",
+    "TextEncoder",
+    "Uint8Array",
+    "crypto"
+  ],
+  "declarations": [
+    {
+      "name": "vt",
+      "type": "VariableDeclarator",
+      "start": 108,
+      "end": 148,
+      "sourceDigest": "sha256:911b87999bfd659191ff2646509d4df8fac72d3d57f28175bec288c5c9a113be"
+    },
+    {
+      "name": "J",
+      "type": "VariableDeclarator",
+      "start": 149,
+      "end": 188,
+      "sourceDigest": "sha256:3df08adb7bd6408081b338ee4ad09d210bc4b91263f00cd7de8ef10ab6d46b1a"
+    },
+    {
+      "name": "Ge",
+      "type": "VariableDeclarator",
+      "start": 189,
+      "end": 227,
+      "sourceDigest": "sha256:7cfae062cd0cda58a8c6464d43ee1e9c0fbaa8fee438369ecad093a7e6c669f0"
+    },
+    {
+      "name": "wt",
+      "type": "VariableDeclarator",
+      "start": 228,
+      "end": 260,
+      "sourceDigest": "sha256:b71c5cb9b46562628f849c29f061fa48beef7d003697282a29b369558723a59d"
+    },
+    {
+      "name": "te",
+      "type": "VariableDeclarator",
+      "start": 261,
+      "end": 284,
+      "sourceDigest": "sha256:463fee544daa6a8d72181de74b78b8b9219327dd9608e1fff6f1dac53ff02821"
+    },
+    {
+      "name": "ue",
+      "type": "VariableDeclarator",
+      "start": 289,
+      "end": 404,
+      "sourceDigest": "sha256:a59ab5773d683752ba749cb4bf7711f99357727175f0a6d83405af78f1aa3ad7"
+    },
+    {
+      "name": "$",
+      "type": "VariableDeclarator",
+      "start": 405,
+      "end": 430,
+      "sourceDigest": "sha256:e55a1c44856b11d06b7589fc004f1727a8c849f30a3b125270114e1e21731656"
+    },
+    {
+      "name": "L",
+      "type": "VariableDeclarator",
+      "start": 431,
+      "end": 469,
+      "sourceDigest": "sha256:d7867c1399a9f3b39ab068fd1a24381985485cbac1a8efc6e04703dde64daa19"
+    },
+    {
+      "name": "yt",
+      "type": "VariableDeclarator",
+      "start": 470,
+      "end": 510,
+      "sourceDigest": "sha256:f4e2e8fbd3d1b6a0111cbf3f3f367e6ce750b9502f9de95bfe4c4774a7762347"
+    },
+    {
+      "name": "ua",
+      "type": "VariableDeclarator",
+      "start": 511,
+      "end": 562,
+      "sourceDigest": "sha256:99e4772104f3cbf839b6b78dadb297849cf356e0490ad8fb93d40877243f5230"
+    },
+    {
+      "name": "Te",
+      "type": "VariableDeclarator",
+      "start": 563,
+      "end": 607,
+      "sourceDigest": "sha256:9819b37b7152beef27948cf1aad031cd6d347f86c49a641e0ae9424faf1fc779"
+    },
+    {
+      "name": "B",
+      "type": "VariableDeclarator",
+      "start": 608,
+      "end": 720,
+      "sourceDigest": "sha256:69e37a6d369d31f7486b3f1d9306bb7306abd99e70c0b41ddaa6ab155f442fa0"
+    },
+    {
+      "name": "ce",
+      "type": "VariableDeclarator",
+      "start": 721,
+      "end": 841,
+      "sourceDigest": "sha256:9099c29d5a0fb10a609749552fdeb071b6133b0514471c6c6e5938b0fd5c6ca5"
+    },
+    {
+      "name": "b",
+      "type": "FunctionDeclaration",
+      "start": 842,
+      "end": 880,
+      "sourceDigest": "sha256:317ad43280738be4a2e004680acc20b93b732f2f0b3904df55a3698b157a3bb0"
+    },
+    {
+      "name": "Ue",
+      "type": "FunctionDeclaration",
+      "start": 880,
+      "end": 1427,
+      "sourceDigest": "sha256:e3fe17a33b6ac45aeeeab6344b7548c68d2e94a27fe2a54559b535986777482e"
+    },
+    {
+      "name": "H",
+      "type": "FunctionDeclaration",
+      "start": 1427,
+      "end": 1470,
+      "sourceDigest": "sha256:4e0eb662be1578d346f5687c071bd14fec3c05a0840c73d51b57033c1086c673"
+    },
+    {
+      "name": "_",
+      "type": "FunctionDeclaration",
+      "start": 1470,
+      "end": 1660,
+      "sourceDigest": "sha256:265cfde4d534417f237161af1dadbcd1b57d63af8155a72816a075112bd13046"
+    },
+    {
+      "name": "W",
+      "type": "FunctionDeclaration",
+      "start": 1660,
+      "end": 1782,
+      "sourceDigest": "sha256:a033066d52433ac3a1d6bfa6cdc6e4d0fcbd5d0f9975ae975301abb6810abd66"
+    },
+    {
+      "name": "G",
+      "type": "FunctionDeclaration",
+      "start": 1782,
+      "end": 1965,
+      "sourceDigest": "sha256:0aaa84a2fe8fb922e66dad52b7061bca2ac5da4336ca1f7edfa791a268ef5773"
+    },
+    {
+      "name": "P",
+      "type": "FunctionDeclaration",
+      "start": 1965,
+      "end": 2208,
+      "sourceDigest": "sha256:b141b9c5106ec70558ad654fb7d0c4445d4103ed45634eaafa08a64bde993e43"
+    },
+    {
+      "name": "de",
+      "type": "VariableDeclarator",
+      "start": 2212,
+      "end": 4480,
+      "sourceDigest": "sha256:b8545c83a572436044c4706a5b1b3e38d6bd3c3d8ce872177367efbe0c47bb4b"
+    },
+    {
+      "name": "ve",
+      "type": "VariableDeclarator",
+      "start": 4481,
+      "end": 4573,
+      "sourceDigest": "sha256:26b02a9d07d17be8a6ced800e6e5985266a85aa441f34835c2f4d3c533f3bcd2"
+    },
+    {
+      "name": "we",
+      "type": "FunctionDeclaration",
+      "start": 6265,
+      "end": 6950,
+      "sourceDigest": "sha256:35341f303319a6a4f250e041e39538ca0bacdc9480aba2017ad326f4a79ecc1e"
+    },
+    {
+      "name": "ti",
+      "type": "FunctionDeclaration",
+      "start": 9100,
+      "end": 11147,
+      "sourceDigest": "sha256:961e96283df8ffdc3c95bf0815e028a42391c170ae16e6e216c906f42b722c75"
+    },
+    {
+      "name": "Me",
+      "type": "FunctionDeclaration",
+      "start": 13507,
+      "end": 14219,
+      "sourceDigest": "sha256:7bedd6c5f35b7471ccfef82f647a015f541a8d6d31f8c837ba4a8e84e574614c"
+    },
+    {
+      "name": "pe",
+      "type": "FunctionDeclaration",
+      "start": 14219,
+      "end": 17382,
+      "sourceDigest": "sha256:4b6cbfce6ee93d6dc42e4d68158452d53e010bf3b28f20d9f575b4833b4a7c5c"
+    },
+    {
+      "name": "ri",
+      "type": "VariableDeclarator",
+      "start": 17386,
+      "end": 17426,
+      "sourceDigest": "sha256:7dac952cc43e99fc3872787c20647090b4967a43e6d7d98d4a213cff086bb108"
+    },
+    {
+      "name": "si",
+      "type": "VariableDeclarator",
+      "start": 17427,
+      "end": 17531,
+      "sourceDigest": "sha256:76ab469e256d7f482ad5b47ec451e2fe1f295629dc6ea90091baf06eed03e0f9"
+    },
+    {
+      "name": "ie",
+      "type": "VariableDeclarator",
+      "start": 17532,
+      "end": 17565,
+      "sourceDigest": "sha256:4bd9f70728c6a00a815655a48210445c0ceb6fe691bceea255b2ee2260ae7682"
+    },
+    {
+      "name": "Ee",
+      "type": "VariableDeclarator",
+      "start": 17566,
+      "end": 17617,
+      "sourceDigest": "sha256:e17ec6b7254cb635738b56534fa2e1f76a79f6b58b9c0e117c98c7eebdcb5a99"
+    },
+    {
+      "name": "le",
+      "type": "VariableDeclarator",
+      "start": 17618,
+      "end": 17645,
+      "sourceDigest": "sha256:5ad7a33411915eed4418932c2732b6441475006a88c780f1b894e8720bff6172"
+    },
+    {
+      "name": "ni",
+      "type": "VariableDeclarator",
+      "start": 17646,
+      "end": 17827,
+      "sourceDigest": "sha256:5b8f00b11613f9de90fe0a50af78f9d5571bd5669eb2df8741761c32d4189b19"
+    },
+    {
+      "name": "oi",
+      "type": "VariableDeclarator",
+      "start": 17828,
+      "end": 18578,
+      "sourceDigest": "sha256:2b252aca897271f6022c3bfb0f65354a99c1447341a8d9319eeb0440b3a257a3"
+    },
+    {
+      "name": "St",
+      "type": "VariableDeclarator",
+      "start": 18579,
+      "end": 26938,
+      "sourceDigest": "sha256:db8701807e6fde0a465cd6261c14556ffdbe77ac1e4e1f28e46ca9d9b896fe57"
+    },
+    {
+      "name": "Xe",
+      "type": "FunctionDeclaration",
+      "start": 26939,
+      "end": 27014,
+      "sourceDigest": "sha256:63824d8cb438756295599cc0faec2b3996da093811ae39260c53112682addae1"
+    },
+    {
+      "name": "It",
+      "type": "FunctionDeclaration",
+      "start": 27014,
+      "end": 27072,
+      "sourceDigest": "sha256:68ebc8d1db7dac90c68fe7004743642ce00f98ea82c9857a8fb6d2e84cf6b7b9"
+    },
+    {
+      "name": "ci",
+      "type": "FunctionDeclaration",
+      "start": 27072,
+      "end": 27673,
+      "sourceDigest": "sha256:4707aa4ad1351b2624aa05f04bd943f2c83bd74d08cc9a0e3cdacef829df201d"
+    },
+    {
+      "name": "Et",
+      "type": "FunctionDeclaration",
+      "start": 27673,
+      "end": 28158,
+      "sourceDigest": "sha256:944db9a01725cd2334f24578c824df274e04cac99a139f82dc434cf2da0575d4"
+    },
+    {
+      "name": "xt",
+      "type": "FunctionDeclaration",
+      "start": 28158,
+      "end": 28386,
+      "sourceDigest": "sha256:d5c9aa435343fdfda0dddae4ec64e39e2c76eda43a4bc4bba7ccd388b1603468"
+    },
+    {
+      "name": "di",
+      "type": "FunctionDeclaration",
+      "start": 28386,
+      "end": 28915,
+      "sourceDigest": "sha256:bec87d4edd539300258a1e864d176fd7024e10909307746bfbdbf8f52d556fec"
+    },
+    {
+      "name": "Rt",
+      "type": "FunctionDeclaration",
+      "start": 28915,
+      "end": 29408,
+      "sourceDigest": "sha256:e7a58567c3af275f7ba8f3c353f915f797f528d355a047be2f3b10e2021ec862"
+    },
+    {
+      "name": "Ze",
+      "type": "FunctionDeclaration",
+      "start": 29408,
+      "end": 29667,
+      "sourceDigest": "sha256:9331070a5f84e620c605db32127e62affd31780645409f52643c3fa798ba5621"
+    },
+    {
+      "name": "ha",
+      "type": "FunctionDeclaration",
+      "start": 30418,
+      "end": 30629,
+      "sourceDigest": "sha256:5aa99b1f12bebe1b32624dde85e17335284d41b89cb01f1c3e9ff7fb40a91904"
+    },
+    {
+      "name": "ai",
+      "type": "FunctionDeclaration",
+      "start": 30629,
+      "end": 30779,
+      "sourceDigest": "sha256:837c92771add2c26fc9e83d83f3e6d1fbff53b1aa94ce4d4a6f32ac220d61b5f"
+    },
+    {
+      "name": "fa",
+      "type": "FunctionDeclaration",
+      "start": 30779,
+      "end": 33499,
+      "sourceDigest": "sha256:01fc481804d51732cd9e7c3bc3d2b15e11c71381614b55a365e5e8a68b6fd621"
+    },
+    {
+      "name": "Ne",
+      "type": "FunctionDeclaration",
+      "start": 33499,
+      "end": 37631,
+      "sourceDigest": "sha256:8a5f591e560e680ee6e1b1d19d514441a637a1da134ee7e7b75d31c51f63220f"
+    }
+  ]
+}

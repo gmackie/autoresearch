@@ -1,4 +1,5 @@
-import { createArtifact, hashArtifact, verifyArtifact } from '../src/scientific-contract.js';
+import { canonicalJson, createArtifact, hashArtifact, verifyArtifact, verifyScientificContract } from '../src/scientific-contract.js';
+import { hasSystemLinks, systemLinksDigestInput } from '../src/system-links.js';
 
 export const DELIVERY_PROTOCOL = 'autoresearch.delivery.v1';
 export const DELIVERY_INTENT_SCHEMA = 'autoresearch.delivery-intent.v1';
@@ -7,9 +8,12 @@ export const DELIVERY_TARGETS = Object.freeze({
   source: { binding: 'RESEARCH_SOURCE', secret: 'RESEARCH_SOURCE_TOKEN', action: 'create-draft-change' },
   verify: { binding: 'RESEARCH_VERIFY', secret: 'RESEARCH_VERIFY_TOKEN', action: 'verify-candidate' },
   approval: { binding: 'RESEARCH_APPROVAL', secret: 'RESEARCH_APPROVAL_TOKEN', action: 'record-evidence-request' },
+  runway: { binding: 'RESEARCH_RUNWAY', secret: 'RESEARCH_RUNWAY_TOKEN', action: 'create-preview-request' },
+  // This is an immutable legacy target, not an alias for the new Runway binding.
   flightdeck: { binding: 'RESEARCH_DELIVERY', secret: 'RESEARCH_DELIVERY_TOKEN', action: 'create-preview-request' },
 });
 const HASH = /^sha256:[a-f0-9]{64}$/;
+const GIT_OID = /^[a-f0-9]{40}$/;
 const ID = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,159}$/;
 const MAX_RESPONSE_BYTES = 128 * 1024;
 const TIMEOUT_MS = 10000;
@@ -18,12 +22,35 @@ export class DeliveryError extends Error {
 }
 const need = (condition, message) => { if (!condition) throw new DeliveryError(message); };
 
+async function pinnedContext(input, { legacySource = false } = {}) {
+  let systemLinks, systemLinksDigest;
+  if (input.scientificContract !== undefined) {
+    await verifyScientificContract(input.scientificContract);
+    need(input.scientificContract.digest === input.contractDigest, 'The handoff scientific contract differs from the approved contract.');
+    if (hasSystemLinks(input.scientificContract.systemLinks)) {
+      systemLinks = systemLinksDigestInput(input.scientificContract.systemLinks);
+      systemLinksDigest = input.scientificContract.systemLinksDigest;
+    }
+  }
+  if (input.systemLinks !== undefined) need(systemLinks && canonicalJson(systemLinksDigestInput(input.systemLinks)) === canonicalJson(systemLinks), 'Handoff system links must come from the pinned scientific contract.');
+  for (const value of [input.systemLinksDigest, input.authorization?.systemLinksDigest, input.evidence?.systemLinksDigest]) if (value !== undefined) need(value === systemLinksDigest, 'Handoff system links differ from the approved context.');
+  if (input.target === 'runway' || input.target === 'source' && !(legacySource && !systemLinks)) {
+    const source = systemLinks?.source;
+    need(source?.repositoryId && GIT_OID.test(source.revision || '') && GIT_OID.test(source.treeOid || '') && HASH.test(source.manifestDigest || ''), 'Source handoffs require a pinned repository, exact revision, tree OID, and manifest digest in the scientific contract.');
+  }
+  if (input.target === 'runway') {
+    const runway = systemLinks?.runway;
+    need(runway?.workspaceId && runway.planId && HASH.test(runway.planRevision || ''), 'Runway previews require a pinned workspace, plan ID, and exact plan revision in the scientific contract.');
+  }
+  return systemLinks ? { scientificContract: input.scientificContract, systemLinks, systemLinksDigest } : {};
+}
+
 /** WorkspaceDO supplies the durable approved review; no approval assertion is accepted from a browser. */
-export async function createDeliveryIntent(input) {
+async function buildDeliveryIntent(input, { legacySource = false } = {}) {
   need(input && typeof input === 'object' && !Array.isArray(input), 'A handoff request is required.');
   for (const key of ['id', 'workspaceId', 'campaignId', 'trialId']) need(ID.test(input[key] || ''), `Handoff ${key} is invalid.`);
   need(typeof input.actor === 'string' && input.actor.length > 0 && input.actor.length <= 512, 'Handoff actor is required.');
-  const target = DELIVERY_TARGETS[input.target]; need(target, 'Choose an installed handoff target.');
+  const target = Object.hasOwn(DELIVERY_TARGETS, input.target) ? DELIVERY_TARGETS[input.target] : null; need(target, 'Choose an installed handoff target.');
   for (const key of ['candidateDigest', 'contractDigest', 'evidenceDigest']) need(HASH.test(input[key] || ''), `Handoff ${key} must be immutable.`);
   const authorization = input.authorization;
   need(authorization?.decision === 'approved' && ID.test(authorization.reviewId || '') && typeof authorization.reviewer === 'string' && authorization.reviewer.length > 0 && Number.isFinite(authorization.approvedAt), 'A durable approved review is required before requesting delivery.');
@@ -31,19 +58,31 @@ export async function createDeliveryIntent(input) {
   await verifyArtifact(input.candidate);
   need(input.candidate.digest === input.candidateDigest, 'The candidate differs from the approved artifact.');
   need(input.evidence && input.evidence.digest === input.evidenceDigest && input.evidence.contractDigest === input.contractDigest && input.evidence.candidateDigest === input.candidateDigest, 'Evidence references differ from the approved candidate and contract.');
+  const context = await pinnedContext(input, { legacySource });
   // Only immutable descriptors travel here. Artifact fetch must be separately authorized.
   return createArtifact(DELIVERY_INTENT_SCHEMA, {
     protocol: DELIVERY_PROTOCOL, id: input.id, workspaceId: input.workspaceId, actor: input.actor,
     campaignId: input.campaignId, trialId: input.trialId, target: input.target, action: target.action,
     candidateDigest: input.candidateDigest, contractDigest: input.contractDigest, evidenceDigest: input.evidenceDigest,
+    ...context,
     candidate: input.candidate, evidence: { digest: input.evidenceDigest, contractDigest: input.contractDigest, candidateDigest: input.candidateDigest },
-    authorization: { reviewId: authorization.reviewId, reviewer: authorization.reviewer, decision: 'approved', approvedAt: authorization.approvedAt, candidateDigest: input.candidateDigest, contractDigest: input.contractDigest, evidenceDigest: input.evidenceDigest },
+    authorization: { reviewId: authorization.reviewId, reviewer: authorization.reviewer, decision: 'approved', approvedAt: authorization.approvedAt, candidateDigest: input.candidateDigest, contractDigest: input.contractDigest, evidenceDigest: input.evidenceDigest, ...(context.systemLinksDigest ? { systemLinksDigest: context.systemLinksDigest } : {}) },
     policy: { mergeAuthorized: false, productionDeployAuthorized: false, reauthorizeForChangedDigest: true },
   });
 }
 
+export const createDeliveryIntent = input => buildDeliveryIntent(input);
+
+/** Historical intents are verified without rewriting their original target or approvals. */
+export async function verifyDeliveryIntent(intent) {
+  await verifyArtifact(intent, DELIVERY_INTENT_SCHEMA);
+  const reconstructed = await buildDeliveryIntent(intent, { legacySource: true });
+  need(reconstructed.digest === intent.digest, 'The persisted handoff differs from its canonical approved intent.');
+  return true;
+}
+
 export function deliveryConfiguration(target, env) {
-  const config = DELIVERY_TARGETS[target]; need(config, 'Unsupported handoff target.');
+  const config = Object.hasOwn(DELIVERY_TARGETS, target) ? DELIVERY_TARGETS[target] : null; need(config, 'Unsupported handoff target.');
   const configured = typeof env[config.binding]?.fetch === 'function' && typeof env[config.secret] === 'string' && env[config.secret].length >= 32;
   return { target, action: config.action, configured, binding: config.binding, missing: configured ? null : `Connect ${config.binding} and its server credential to deliver this request.` };
 }
@@ -61,7 +100,7 @@ async function readResponse(response) {
 }
 
 async function requestTarget(intent, env, path, body) {
-  await verifyArtifact(intent, DELIVERY_INTENT_SCHEMA);
+  await verifyDeliveryIntent(intent);
   const config = DELIVERY_TARGETS[intent.target], availability = deliveryConfiguration(intent.target, env);
   if (!availability.configured) throw new DeliveryError(availability.missing, { code: 'DELIVERY_UNAVAILABLE', status: 503 });
   let response;
@@ -99,6 +138,7 @@ export async function reconcileDelivery(intent, env) {
 export async function validateDeliveryReceipt(receipt, intent) {
   await verifyArtifact(receipt, DELIVERY_RECEIPT_SCHEMA);
   for (const [key, expected] of Object.entries({ protocol: DELIVERY_PROTOCOL, intentId: intent.id, intentDigest: intent.digest, workspaceId: intent.workspaceId, target: intent.target, action: intent.action, candidateDigest: intent.candidateDigest, contractDigest: intent.contractDigest, evidenceDigest: intent.evidenceDigest })) need(receipt[key] === expected, `Delivery receipt ${key} differs from its approved intent.`);
+  if(receipt.systemLinksDigest!==undefined)need(receipt.systemLinksDigest===intent.systemLinksDigest,'Delivery receipt system links differ from its approved intent.');
   need(typeof receipt.downstreamId === 'string' && receipt.downstreamId.length > 0 && receipt.downstreamId.length <= 256 && ['accepted', 'running', 'succeeded', 'failed', 'cancelled'].includes(receipt.status), 'Delivery receipt needs a downstream identity and status.');
   if (receipt.url) { let url; try { url = new URL(receipt.url); } catch { throw new DeliveryError('Delivery receipt URL is invalid.'); } need(url.protocol === 'https:' && !url.username && !url.password, 'Delivery receipt URLs must be HTTPS without credentials.'); }
   return true;

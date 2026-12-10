@@ -17,6 +17,8 @@ Local workerd defaults to compatibility date `2026-11-25`. The deployment exampl
 
 ## Deploy the research backend
 
+Build the backend with `node scripts/build-backend.mjs` and deploy the complete emitted module graph. The evaluator capsule is an immutable external ES module. The example Wrangler configuration preserves it without rebundling; a raw whole-Worker bundle can change existing scientific identities. See [EVALUATOR-COMPATIBILITY.md](EVALUATOR-COMPATIBILITY.md) for the exact artifact and upgrade regression.
+
 Start with `backend/wrangler.example.jsonc`, choosing the intended account and Worker name in your private deployment configuration. Create or preserve these bindings:
 
 | Binding | Exported class | Initial migration |
@@ -38,7 +40,7 @@ The owned benchmark is installed and executes actual retrieval cases. It pins da
 
 Synthetic mode remains available for demonstration and is labeled explicitly. A missing external service never causes a real campaign to fall back to synthetic results. Owned execution performs no paid model call; external provider charge is zero while infrastructure billing remains unpriced.
 
-An external runner requires `RESEARCH_RUNNER` and `RESEARCH_RUNNER_TOKEN`. Optional model proposals require `RESEARCH_PROPOSER`, its token, a server model allowlist and bounded price/usage policy. Source, Verify, open-approval and Flightdeck adapters each require their documented service binding and separate secret. The protocols perform capability checks and preserve ambiguous-operation identity. Missing delivery configuration persists a blocked handoff. See [RUNNERS.md](RUNNERS.md) and [DELIVERY.md](DELIVERY.md).
+An external runner requires `RESEARCH_RUNNER` and `RESEARCH_RUNNER_TOKEN`. Optional model proposals require `RESEARCH_PROPOSER`, its token, a server model allowlist and bounded price/usage policy. Source, Verify, open-approval and Runway adapters each require their documented service binding and separate secret. The protocols perform capability checks and preserve ambiguous-operation identity. Missing delivery configuration persists a blocked handoff. See [RUNNERS.md](RUNNERS.md) and [DELIVERY.md](DELIVERY.md).
 
 No default deployment binds an invented provider, merges a repository or rolls out production. An approved exact candidate may request a draft, verification, evidence approval or preview through a configured receiver. That downstream receipt is distinct from research eligibility and approval.
 

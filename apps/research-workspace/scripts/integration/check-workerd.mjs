@@ -2,17 +2,17 @@
 import assert from 'node:assert/strict';
 import { rm } from 'node:fs/promises';
 import { projectPath, tempDirectory, compatibilityDate, waitUntil } from './helpers.mjs';
-import { build } from 'esbuild';
+import { buildBackendModules } from '../build-backend.mjs';
 import { Miniflare, Log, LogLevel, convertV4MiniflareOptions } from 'miniflare';
 import { personalWorkspaceId, campaignName } from '../../backend/auth.js';
 import { createDefaultGoalContract } from '../../src/goal-catalog.js';
 
 const directory = await tempDirectory('autoresearch-workerd-');
-const bundle = await build({ entryPoints: [projectPath('backend/worker.js')], bundle: true, write: false, format: 'esm', platform: 'browser', external: ['cloudflare:workers'], target: 'es2022' });
+const bundle = await buildBackendModules();
 const token = crypto.randomUUID() + crypto.randomUUID();
 const actor='isolated-workerd-user',workspaceId=await personalWorkspaceId(actor);
 const options = { ...convertV4MiniflareOptions({
-  name: 'autoresearch-isolated-test', modules: true, script: bundle.outputFiles[0].text,
+  name: 'autoresearch-isolated-test', modules: bundle.modules, modulesRoot: bundle.modulesRoot,
   compatibilityDate, cf: false,
   bindings: { RESEARCH_SERVICE_TOKEN: token },
   durableObjects: { WORKSPACES: {className:'WorkspaceDO',useSQLite:true}, CAMPAIGNS: { className: 'CampaignDO', useSQLite: true }, TRIALS: { className: 'TrialDO', useSQLite: true } },

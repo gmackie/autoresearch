@@ -53,18 +53,19 @@ export function createDefaultGoalContract(campaign = null) {
   const preferred=c.id==='verify'?'defect-detection':c.id==='handoff'?'handoff-quality':c.id==='triage'?'cost':'task-quality';
   const primary=GOAL_PRESETS.find(item=>item.id===preferred)||GOAL_PRESETS[0];
   const defaults={
-    name:c.name||'',description:c.description||c.goal||'',project:c.project||'ADLC / Bob',scope:c.scope||'Prompts · retrieval',
+    name:c.name||'',description:c.description||c.goal||'',project:c.project||'No project',scope:c.scope||'Prompts · retrieval',systemLinks:c.systemLinks??existing?.systemLinks,
     objectives:[asObjective(primary,'primary')],
     constraints:CONSTRAINT_PRESETS.filter(item=>['critical-regressions','permissions','frozen-harness'].includes(item.id)).map(asConstraint),
     selectionStrategy:'single',
     stop:{maxIterations:c.maxTrials??null,budgetUsd:c.budget??25,maxMinutes:null,plateauTrials:null,stopOnTarget:false},
     swarm:{mode:'solo',agents:1,maxInFlight:1,strategy:'hill-climb'},
   };
-  return normalizeGoalContract({...defaults,...existing,name:c.name||existing?.name||defaults.name,description:c.description||existing?.description||defaults.description,project:c.project||existing?.project||defaults.project,scope:c.scope||existing?.scope||defaults.scope,stop:{...defaults.stop,...existing?.stop},swarm:{...defaults.swarm,...existing?.swarm}});
+  return normalizeGoalContract({...defaults,...existing,name:c.name||existing?.name||defaults.name,description:c.description||existing?.description||defaults.description,project:c.project||existing?.project||defaults.project,scope:c.scope||existing?.scope||defaults.scope,systemLinks:c.systemLinks??existing?.systemLinks,stop:{...defaults.stop,...existing?.stop},swarm:{...defaults.swarm,...existing?.swarm}});
 }
 
 /** Produces the contract consumed by the campaign runtime and evidence manifest. */
 export function normalizeGoalContract(raw) {
+  const systemLinks=normalizeSystemLinks(raw.systemLinks);
   const objectives=rankGoalObjectives(orderGoalObjectives(raw.objectives||[])).map((item,index)=>({
     id:text(item.id)||`goal-${index+1}`,label:text(item.label),metric:text(item.metric),unit:text(item.unit),
     direction:item.direction==='minimize'?'minimize':'maximize',target:optionalNumber(item.target),priority:item.priority,rank:item.rank,
@@ -79,7 +80,7 @@ export function normalizeGoalContract(raw) {
   });
   const mode=['solo','parallel','islands'].includes(raw.swarm?.mode)?raw.swarm.mode:'solo';
   return {
-    name:text(raw.name),description:text(raw.description),project:text(raw.project)||'No project',scope:text(raw.scope),objectives,constraints,
+    name:text(raw.name),description:text(raw.description),project:systemLinks.kanbanger?systemLinkLabel('kanbanger',systemLinks.kanbanger):text(raw.project)||'No project',scope:text(raw.scope),systemLinks,objectives,constraints,
     selectionStrategy:SELECTION_STRATEGIES.some(item=>item.id===raw.selectionStrategy)?raw.selectionStrategy:'single',
     stop:{maxIterations:optionalNumber(raw.stop?.maxIterations),budgetUsd:Number(raw.stop?.budgetUsd??25),maxMinutes:optionalNumber(raw.stop?.maxMinutes),plateauTrials:optionalNumber(raw.stop?.plateauTrials),stopOnTarget:!!raw.stop?.stopOnTarget},
     swarm:{mode,agents:mode==='solo'?1:Number(raw.swarm?.agents??4),maxInFlight:mode==='solo'?1:Number(raw.swarm?.maxInFlight??4),strategy:['hill-climb','evolutionary','diverse-islands'].includes(raw.swarm?.strategy)?raw.swarm.strategy:'hill-climb'},
@@ -87,7 +88,7 @@ export function normalizeGoalContract(raw) {
 }
 
 export function validateGoalContract(contract) {
-  const errors=[];
+  const errors=[...validateSystemLinks(contract.systemLinks)];
   const add=(section,message)=>errors.push({section,message});
   if(!contract.name)add('goals','Give the campaign a name.');
   if(!contract.description)add('goals','Describe the behavior you want to improve.');
@@ -118,3 +119,4 @@ export function formatObjectiveTarget(objective) {
   if(objective?.target==null||objective.target==='')return 'No target set';
   return `${objective.direction==='minimize'?'≤':'≥'} ${Number(objective.target).toLocaleString()}${objective.unit?` ${objective.unit}`:''}`;
 }
+import {normalizeSystemLinks,validateSystemLinks,systemLinkLabel} from './system-links.js';

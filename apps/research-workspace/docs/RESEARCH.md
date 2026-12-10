@@ -31,4 +31,4 @@ This supports integrating Braintrust before rebuilding its entire experiment and
 
 **Make constraints explicit.** Proposed campaign budgets include candidate generation, reflection, inference, judging, tool work, compute, and retries. Reserve spend before parallel dispatch. Stop on the first exhausted hard limit; also support maximum attempts, elapsed time, and lack of improvement. Show quality/cost/latency tradeoffs separately and keep mandatory failures visible even when average quality rises.
 
-**Separate search decisions from release authority.** Keep/discard answers whether to continue from a candidate. Promotion requires an exact evidence envelope, required Verify checks, and an authorized open-approval outcome before Flightdeck deployment. No higher score should silently expand the optimizer's authority.
+**Separate search decisions from release authority.** Keep/discard answers whether to continue from a candidate. Promotion requires an exact evidence envelope, required Verify checks, and an authorized open-approval outcome before Runway deployment. No higher score should silently expand the optimizer's authority.

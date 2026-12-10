@@ -5,6 +5,9 @@ export { WorkspaceDO };
 export { DeliveryDO } from './delivery-do.js';
 import { createBenchmarkCampaignDefinition, evaluateBenchmarkCandidate, benchmarkCapabilities } from './scientific.js';
 import { DELIVERY_TARGETS, deliveryConfiguration } from './delivery.js';
+import { systemLinkCapabilities } from './system-links.js';
+import { normalizeSystemLinks, systemLinksDigestInput, hasSystemLinks } from '../src/system-links.js';
+import { hashArtifact, verifyArtifact, SCIENTIFIC_SCHEMA } from '../src/scientific-contract.js';
 import { resolveRunner, prepareRunnerAssignment, runBenchmarkTrial, submitRunner, pollRunner, cancelRunner, reconcileRunnerUsage } from './runner.js';
 import {
   upgradeResearchState, createResearchCampaign, admitTrial, advanceTrialRecord,
@@ -127,7 +130,7 @@ export default {
       if (url.pathname === '/api/runtime' && request.method === 'GET') {
         const service=typeof env.RESEARCH_RUNNER?.fetch==='function'&&typeof env.RESEARCH_RUNNER_TOKEN==='string'&&env.RESEARCH_RUNNER_TOKEN.length>=32;
         const proposer=typeof env.RESEARCH_PROPOSER?.fetch==='function'&&typeof env.RESEARCH_PROPOSER_TOKEN==='string'&&env.RESEARCH_PROPOSER_TOKEN.length>=32;
-        const capabilities={runners:[{kind:'synthetic',configured:true},{kind:'benchmark',id:'owned-retrieval-v1',configured:true},{kind:'service',configured:service}],proposer:{configured:proposer,models:String(env.RESEARCH_PROPOSER_MODELS||'').split(',').map(x=>x.trim()).filter(Boolean)},delivery:Object.fromEntries(Object.keys(DELIVERY_TARGETS).map(target=>[target,deliveryConfiguration(target,env)])),datasets:{executable:true,customRunner:'benchmark',sealedSplits:true}};
+        const capabilities={runners:[{kind:'synthetic',configured:true},{kind:'benchmark',id:'owned-retrieval-v1',configured:true},{kind:'service',configured:service}],proposer:{configured:proposer,models:String(env.RESEARCH_PROPOSER_MODELS||'').split(',').map(x=>x.trim()).filter(Boolean)},delivery:Object.fromEntries(Object.keys(DELIVERY_TARGETS).map(target=>[target,deliveryConfiguration(target,env)])),systemLinks:systemLinkCapabilities(),datasets:{executable:true,customRunner:'benchmark',sealedSplits:true}};
         return json(result({ workspaceId:identity.workspaceId,actor:identity.actor,role:identity.role,capabilities,runtime:{...RUNTIME,availableRunners:capabilities.runners.filter(r=>r.configured).map(r=>r.kind)} }));
       }
       if (url.pathname === '/api/benchmarks' && request.method === 'GET') return json(result({benchmarks:[await benchmarkCapabilities()]}));
@@ -149,7 +152,7 @@ export default {
         if(handoffRoute[2]==='reconcile'&&request.method==='POST')return stub.fetch(internalRequest('/reconcile',{workspaceId:identity.workspaceId,id:handoffRoute[1]}));
         fail(405,'Method not allowed.');
       }
-      const match = /^\/api\/campaigns\/([A-Za-z0-9_-]{1,80})(?:\/(commands|stream|contract|trials)(?:\/([A-Za-z0-9_-]{1,160}))?)?$/.exec(url.pathname);
+      const match = /^\/api\/campaigns\/([A-Za-z0-9_-]{1,80})(?:\/(commands|stream|contract|links|trials)(?:\/([A-Za-z0-9_-]{1,160}))?)?$/.exec(url.pathname);
       if (!match) fail(404, 'Not found.');
       const [, id, operation, trialId] = match;
       if (!env.CAMPAIGNS || !env.TRIALS) fail(503, 'Durable Object bindings are unavailable.');
@@ -163,6 +166,7 @@ export default {
       }
       if (!operation && request.method === 'GET') return stub.fetch('https://durable.internal/snapshot');
       if (operation === 'contract' && request.method === 'GET') return stub.fetch('https://durable.internal/contract');
+      if (operation === 'links' && !trialId && request.method === 'GET') return stub.fetch('https://durable.internal/links');
       if (operation === 'trials' && trialId && request.method === 'GET') return stub.fetch(`https://durable.internal/trials/${trialId}`);
       if (!operation && request.method === 'POST') {
         const body = await readJson(request);
@@ -378,7 +382,7 @@ export class CampaignDO extends StoredObject {
   enqueueTrial(trial, campaign, kind = 'initialize') {
     // Pin only the evaluator contract and admission-time incumbent. Coordinator
     // reservation maps/frontiers must not grow every cross-object message.
-    const runnerCampaign = Object.fromEntries(['id', 'name', 'scope', 'objectives', 'constraints', 'selectionStrategy', 'baseline', 'baselineMetrics', 'bestPrimary', 'bestMetrics', 'swarm', 'execution', 'runner', 'scientificContract', 'scientificContractDigest', 'baselineArtifact', 'bestCandidateArtifact'].map(key => [key, campaign[key]]));
+    const runnerCampaign = Object.fromEntries(['id', 'name', 'scope', 'objectives', 'constraints', 'selectionStrategy', 'baseline', 'baselineMetrics', 'bestPrimary', 'bestMetrics', 'swarm', 'execution', 'runner', 'scientificContract', 'scientificContractDigest', 'baselineArtifact', 'bestCandidateArtifact', 'systemLinks'].map(key => [key, campaign[key]]));
     this.enqueue(`${kind}:${trial.id}:${campaign.execution.epoch}`, { kind, campaign: runnerCampaign, trial, epoch: campaign.execution.epoch, workspaceId: this.read('state')?.workspaceId || null, ...(kind==='initialize'&&this.read('dataset')?{dataset:this.read('dataset')}: {}) });
   }
   pump(input, now) {
@@ -429,12 +433,38 @@ export class CampaignDO extends StoredObject {
       const url = new URL(request.url);
       if (request.method === 'GET' && url.pathname === '/snapshot') return json(this.snapshot());
       if (request.method === 'GET' && url.pathname === '/contract') { const c=this.load()?.campaigns[0]; if(!c)fail(404,'Campaign not found.'); return json(result({contract:c.scientificContract||null,baselineArtifact:c.baselineArtifact||null,mode:isMeasuredCampaign(c)?'measured':'synthetic'})); }
+      if (request.method === 'GET' && url.pathname === '/links') {
+        const c=this.load()?.campaigns[0];if(!c)fail(404,'Campaign not found.');
+        const systemLinks=normalizeSystemLinks(c.systemLinks),linked=hasSystemLinks(systemLinks);
+        return json(result({campaignId:c.id,systemLinks,systemLinksDigest:linked?await hashArtifact(systemLinksDigestInput(systemLinks)):null,contractDigest:c.scientificContract?.digest||null,contractBound:!!c.scientificContract?.systemLinksDigest,referenceVerification:linked?'unverified':'not-linked',deploymentObservation:null,capabilities:systemLinkCapabilities()}));
+      }
       const trialPath=/^\/trials\/([A-Za-z0-9_-]{1,160})$/.exec(url.pathname);
       if (request.method === 'GET' && trialPath) { const trial=this.load()?.trials.find(t=>t.id===trialPath[1]);if(!trial)fail(404,'Trial not found.');return json(result({trial})); }
       if (request.method === 'GET' && url.pathname === '/stream') return await this.stream(request);
       if (request.method !== 'POST') fail(404, 'Not found.');
       const body = await readJson(request);
       if (url.pathname === '/initialize') {
+        let lineage = null, parentDigest = null;
+        if (body.campaign?.parentCampaignId != null) {
+          const parentId = body.campaign.parentCampaignId;
+          if (typeof parentId !== 'string' || !IDENTIFIER.test(parentId) || parentId === body.id) fail(422, 'Choose a different valid parent experiment.');
+          if (!body.workspaceId) fail(422, 'A workspace is required to fork an experiment.');
+          // Resolve ancestry through the same tenant namespace as this creation.
+          // A browser-supplied parent version or digest is never authoritative.
+          const response = await this.env.CAMPAIGNS.getByName(campaignName(parentId, body.workspaceId)).fetch('https://durable.internal/snapshot');
+          if (!response.ok) fail(response.status === 404 ? 404 : 503, 'Parent experiment is unavailable in this workspace.');
+          const parentState = (await response.json()).state;
+          const parent = parentState?.campaigns?.find(campaign => campaign.id === parentId);
+          if (!parent || parentState.workspaceId !== body.workspaceId) fail(404, 'Parent experiment is unavailable in this workspace.');
+          const parentVersion = Number.isSafeInteger(parent.contractVersion) && parent.contractVersion > 0 ? parent.contractVersion : 1;
+          if (!Number.isSafeInteger(parentVersion + 1)) fail(409, 'Parent experiment version cannot be incremented.');
+          if (isMeasuredCampaign(body.campaign)) {
+            try { await verifyArtifact(parent.scientificContract, SCIENTIFIC_SCHEMA); }
+            catch { fail(422, 'Measured forks require a parent with a pinned scientific contract.'); }
+            parentDigest = parent.scientificContract.digest;
+          }
+          lineage = { parentCampaignId: parentId, parentContractId: parent.scientificContract?.digest || parent.contractId, contractVersion: parentVersion + 1 };
+        }
         let dataset;
         if(body.campaign?.datasetId) {
           if(body.campaign.runner?.kind!=='benchmark')fail(422,'Workspace datasets currently execute with the owned benchmark runner.');
@@ -450,13 +480,17 @@ export class CampaignDO extends StoredObject {
             // Every supported measured adapter executes the owned retrieval
             // schema. Neither a client-supplied baseline nor its claimed digest
             // can substitute for independent server evaluation of that baseline.
-            const definition=await createBenchmarkCampaignDefinition(body.campaign,{dataset});
+            const definition=await createBenchmarkCampaignDefinition(body.campaign,{dataset,version:lineage?.contractVersion||1,parentDigest});
             if(requested.kind==='service')definition.runner={kind:'service',id:typeof requested.id==='string'&&KEY.test(requested.id)?requested.id:'retrieval-service-v1',reservationUsd:requested.reservationUsd};
             if(requested.seed!==undefined){if(!Number.isSafeInteger(requested.seed)||requested.seed<0||requested.seed>2147483647)fail(422,'Runner seed must be a bounded nonnegative integer.');definition.runner.seed=requested.seed;}
             body.campaign=definition;
           } catch(error){fail(422,error.message);}
         }
         const next = validateCampaignInput(body, Date.now());
+        const createdCampaign = next.campaigns[0];
+        if (lineage) Object.assign(createdCampaign, lineage);
+        if (isMeasuredCampaign(createdCampaign)) createdCampaign.contractId = createdCampaign.scientificContract.digest;
+        else if (lineage) createdCampaign.contractId = `demo-${body.id}-contract-v${lineage.contractVersion}`;
         if(body.workspaceId) {
           const reserved=await this.env.WORKSPACES.getByName(workspaceName(body.workspaceId)).fetch(internalRequest('/reserve-campaign',{id:body.id,actor:body.actor}));
           if(!reserved.ok){const rejected=await reserved.json();fail(reserved.status,rejected.error||'Workspace capacity is unavailable.');}
@@ -506,9 +540,9 @@ export class CampaignDO extends StoredObject {
       if(['start','step'].includes(body.action))try{resolveRunner(original.campaigns[0],this.env);}catch(error){fail(422,error.message);}
       if (body.action === 'configure') {
         if (original.trials.some(trial => ACTIVE.has(trial.phase))) fail(409, 'Pause admissions and let active trials finish before changing the contract.');
-        const checked = validateCampaignInput({ id, campaign: body.contract }, now).campaigns[0];
+        const checked = validateCampaignInput({ id, campaign: {...body.contract,systemLinks:body.contract?.systemLinks===undefined?original.campaigns[0].systemLinks:body.contract.systemLinks} }, now).campaigns[0];
         if(isMeasuredCampaign(original.campaigns[0])) {
-          const before=original.campaigns[0],identity=c=>JSON.stringify([c.scope,c.objectives,c.constraints,c.selectionStrategy]);
+          const before=original.campaigns[0],identity=c=>JSON.stringify([c.scope,c.objectives,c.constraints,c.selectionStrategy,systemLinksDigestInput(c.systemLinks)]);
           if(identity(before)!==identity(checked)||body.contract.scientificContractDigest&&body.contract.scientificContractDigest!==before.scientificContract?.digest||body.contract.runner&&JSON.stringify(body.contract.runner)!==JSON.stringify(before.runner)||body.contract.datasetId!==undefined&&body.contract.datasetId!==before.datasetId)fail(409,'Create a new experiment to change a measured scientific contract. Limits and agent concurrency may be updated independently.');
         }
         const configured = applyContractChange(original, id, checked.optimization, now);

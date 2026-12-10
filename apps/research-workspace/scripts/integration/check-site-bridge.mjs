@@ -3,15 +3,16 @@ import assert from 'node:assert/strict';
 import {readFile,rm} from 'node:fs/promises';
 import {projectPath,tempDirectory,compatibilityDate,waitUntil} from './helpers.mjs';
 import {build} from 'esbuild';
+import {buildBackendModules} from '../build-backend.mjs';
 import {Miniflare,Log,LogLevel,convertV4MiniflareOptions} from 'miniflare';
 import {createDefaultGoalContract} from '../../src/goal-catalog.js';
 const token=crypto.randomUUID()+crypto.randomUUID();
-const backend=await build({entryPoints:[projectPath('backend/worker.js')],bundle:true,write:false,format:'esm',platform:'browser',external:['cloudflare:workers']});
+const backend = await buildBackendModules();
 const site=await build({entryPoints:[projectPath('worker/index.js')],bundle:true,write:false,format:'esm',platform:'browser'});
 const directory=await tempDirectory('autoresearch-site-bridge-');
 const options={...convertV4MiniflareOptions({resourcePersistencePath:directory,log:new Log(LogLevel.ERROR),workers:[
  {name:'site',modules:true,script:site.outputFiles[0].text,compatibilityDate,cf:false,bindings:{RESEARCH_SERVICE_TOKEN:token,RESEARCH_BACKEND_ORIGIN:'https://runtime.invalid'},outboundService:'runtime'},
- {name:'runtime',modules:true,script:backend.outputFiles[0].text,compatibilityDate,cf:false,bindings:{RESEARCH_SERVICE_TOKEN:token},durableObjects:{WORKSPACES:{className:'WorkspaceDO',useSQLite:true},CAMPAIGNS:{className:'CampaignDO',useSQLite:true},TRIALS:{className:'TrialDO',useSQLite:true}},outboundService:()=>new Response('External requests disabled',{status:503})}
+ {name:'runtime',modules:backend.modules,modulesRoot:backend.modulesRoot,compatibilityDate,cf:false,bindings:{RESEARCH_SERVICE_TOKEN:token},durableObjects:{WORKSPACES:{className:'WorkspaceDO',useSQLite:true},CAMPAIGNS:{className:'CampaignDO',useSQLite:true},TRIALS:{className:'TrialDO',useSQLite:true}},outboundService:()=>new Response('External requests disabled',{status:503})}
 ]}),enableDevRegistry:false};
 let mf;
 const headers={'oai-authenticated-user-id':'isolated-test-user',origin:'http://localhost'};

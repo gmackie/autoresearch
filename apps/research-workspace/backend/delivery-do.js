@@ -1,5 +1,5 @@
 import { DurableObject } from 'cloudflare:workers';
-import { createDeliveryIntent, DeliveryError, deliveryConfiguration, discoverDeliveryCapabilities, reconcileDelivery, submitDelivery } from './delivery.js';
+import { createDeliveryIntent, DeliveryError, DELIVERY_INTENT_SCHEMA, deliveryConfiguration, discoverDeliveryCapabilities, reconcileDelivery, submitDelivery, verifyDeliveryIntent } from './delivery.js';
 import { internalRequest, workspaceName } from './auth.js';
 
 const TERMINAL = new Set(['succeeded', 'failed', 'cancelled']);
@@ -28,7 +28,7 @@ export class DeliveryDO extends DurableObject {
   write(key, value) { this.sql.exec('INSERT INTO delivery_documents(key,body) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET body=excluded.body', key, JSON.stringify(value)); }
   publicState(state = this.read('state')) {
     if (!state) throw new DeliveryError('Handoff not found.', { status: 404 });
-    return { id: state.intent.id, workspaceId: state.intent.workspaceId, campaignId: state.intent.campaignId, trialId: state.intent.trialId, actor: state.intent.actor, target: state.intent.target, action: state.intent.action, candidateDigest: state.intent.candidateDigest, contractDigest: state.intent.contractDigest, evidenceDigest: state.intent.evidenceDigest, intentDigest: state.intent.digest, reviewId: state.intent.authorization.reviewId, status: state.status, reason: state.reason || null, receipt: state.receipt || null, dispatchAttempted: state.dispatchAttempted, pollAttempts: state.pollAttempts, createdAt: state.createdAt, updatedAt: state.updatedAt, cursor: state.cursor, productionDeployAuthorized: false };
+    return { id: state.intent.id, workspaceId: state.intent.workspaceId, campaignId: state.intent.campaignId, trialId: state.intent.trialId, actor: state.intent.actor, target: state.intent.target, action: state.intent.action, candidateDigest: state.intent.candidateDigest, contractDigest: state.intent.contractDigest, evidenceDigest: state.intent.evidenceDigest, intentDigest: state.intent.digest, ...(state.intent.systemLinks ? { systemLinks: state.intent.systemLinks, systemLinksDigest: state.intent.systemLinksDigest } : {}), reviewId: state.intent.authorization.reviewId, status: state.status, reason: state.reason || null, receipt: state.receipt || null, dispatchAttempted: state.dispatchAttempted, pollAttempts: state.pollAttempts, createdAt: state.createdAt, updatedAt: state.updatedAt, cursor: state.cursor, productionDeployAuthorized: false };
   }
   snapshot() { const state = this.read('state'); return { ok: true, handoff: this.publicState(state), cursor: state.cursor, events: this.sql.exec('SELECT body FROM delivery_events ORDER BY cursor DESC LIMIT 40').toArray().map(row => JSON.parse(row.body)) }; }
   persist(state, type, now = Date.now()) {
@@ -51,7 +51,11 @@ export class DeliveryDO extends DurableObject {
       if (request.method !== 'POST') throw new DeliveryError('Not found.', { status: 404 });
       const body = await bodyOf(request);
       if (path === '/initialize') {
-        const intent = await createDeliveryIntent(body);
+        // Workspace's durable outbox may replay a pre-existing v1 intent after an
+        // upgrade. Verify it as recorded; new raw requests use current pin gates.
+        let intent;
+        if (body.schema === DELIVERY_INTENT_SCHEMA) { await verifyDeliveryIntent(body); intent = body; }
+        else intent = await createDeliveryIntent(body);
         // Arm recovery before committing work; a crash after commit must not strand it.
         await this.ctx.storage.setAlarm(Date.now() + LEASE_MS);
         const result = this.ctx.storage.transactionSync(() => {

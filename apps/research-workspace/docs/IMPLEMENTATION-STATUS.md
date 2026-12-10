@@ -10,6 +10,12 @@ Four SQLite Durable Object classes provide authority: WorkspaceDO owns membershi
 
 The first measured harness is deliberately narrow. It evaluates a bounded retrieval/ranking configuration against expected relevant documents. It does not execute arbitrary uploaded code, train a model, mutate an external repository, or imply that every preset has a production scorer. Unsupported measurements fail validation. External model and delivery integrations require an explicitly configured service binding and authenticated receiver.
 
+## KanBanger, Source, and Runway
+
+The current source stores explicit provider references, pins their identity into measured contracts, propagates them through assignments and evidence, and requires complete context for Source/Runway handoffs. Reference edits fork with server-resolved ancestry; display metadata can be corrected without changing the scientific identity. A new MCP read exposes the same records.
+
+Live catalogs and external deployment observations are not connected. The Site-specific connector eligibility operation was unavailable during this release, KanBanger had no callable connector, and Runway reads required reconnection. The UI reports References only. [SYSTEM-LINKS.md](SYSTEM-LINKS.md) contains the exact interfaces, implemented/blocked matrix, and staged rollout acceptance criteria.
+
 ## P0–P7 delivery matrix
 
 The original plan is retained in [IMPLEMENTATION-PLAN.md](IMPLEMENTATION-PLAN.md). The following table distinguishes implemented code from remaining organizational and production acceptance work.
@@ -22,7 +28,7 @@ The original plan is retained in [IMPLEMENTATION-PLAN.md](IMPLEMENTATION-PLAN.md
 | P3 — Real execution | Owned deterministic evaluator; authenticated external-runner protocol; assignment/epoch/attempt identity; receipts and evidence validation; reservation, cancellation and cumulative usage reconciliation | Runner checks, real workspace workerd execution, legacy accounting/fence checks | External runner must be configured, capability-checked and validated against actual provider billing; infrastructure charges remain unpriced |
 | P4 — Search and swarms | Sequential, parallel and island candidate lanes; bounded configuration mutations, parent/seed provenance, checkpoints and eligible migration; bounded model-proposer adapter | Runner ancestry/cancellation checks and concurrent measured workerd workload | Independent model collaborators require a configured proposer/runner; no claim that more lanes outperform sequential search at equal spend |
 | P5 — Research evidence | Actual case observations, descriptive paired analysis, exact ranked decisions, artifact integrity, separate selection/holdout evaluator access, durable digest-bound review and final search lock | Scientific and workspace checks, reproducible benchmark reruns | Adaptive-inference guarantees, power/representativeness and generalization require a separately reviewed study design |
-| P6 — MCP and handoffs | Versioned research MCP tools/resources/trial tasks/subscriptions; shared policy enforcement; Source, Verify, open-approval and Flightdeck service-binding adapters; exact review/evidence binding; durable ambiguous-delivery reconciliation | MCP protocol checks, seven delivery scenarios, actual-workerd delivery restart with one submission | Verify hosted OAuth/client interoperability and each configured receiver; no provider is invented and research approval does not authorize merge or production rollout |
+| P6 — MCP and handoffs | Versioned research MCP tools/resources/trial tasks/subscriptions; shared policy enforcement; Source, Verify, open-approval and Runway service-binding adapters with immutable legacy Flightdeck compatibility; exact review/evidence binding; durable ambiguous-delivery reconciliation | MCP protocol checks, nine delivery scenarios, actual-workerd delivery restart with one submission | Verify hosted OAuth/client interoperability and each configured receiver; no provider is invented and research approval does not authorize merge or production rollout |
 | P7 — Operations | Tracked deterministic and workerd recovery suites; bounded contention test; additive migrations; rollback, credential, retention, restore and observability runbook | Complete `npm run check:all` release gate plus recorded hosted smoke | Agree production SLOs and budgets; load-test representative scale, verify platform disaster recovery and operational ownership before broader rollout |
 
 ## Measured versus simulated output
@@ -35,9 +41,11 @@ The owned evaluator performs no external model operation. Its external-provider 
 
 ## Current bounded evidence
 
-The focused runner suite has 17 scenarios covering reproducibility, immutable ancestry, measured edit forks, per-trial cancellation, authenticated protocol capabilities, ambiguous submit recovery, tampered/incomplete evidence, unknown usage, late charges and provider allowlists. The legacy engine suite retains its 24 scenarios. Counts describe the December 10 source state and should be updated if scenarios change.
+The focused runner suite has 18 scenarios covering reproducibility, immutable ancestry, measured edit forks, per-trial cancellation, authenticated protocol capabilities, ambiguous submit recovery, tampered/incomplete evidence, unknown usage, late charges and provider allowlists. The legacy engine suite has 27 scenarios. Counts describe the December 10 source state and should be updated if scenarios change.
 
-The delivery suite has seven scenarios. Its actual-workerd companion runs the production DeliveryDO with a compatible fake receiver, drops the first submit acknowledgement, restarts the entire local runtime on the same SQLite state, and reconciles success. The observed receiver count is one submission and one status request; no production downstream system is contacted.
+The shared provider-link suite has eleven scenarios covering identity normalization, partial drafts, credential rejection, and safe URLs. The actual-workerd linked-context suite covers persistence, live projections, authorization, pinned edits, MCP reads, and parent/child lineage.
+
+The delivery suite has nine scenarios. Its actual-workerd companion runs the production DeliveryDO with a compatible fake receiver, drops the first submit acknowledgement, restarts the entire local runtime on the same SQLite state, and reconciles success. The observed receiver count is one submission and one status request; no production downstream system is contacted.
 
 The bounded recovery workload uses six independent workspaces, twelve campaigns, twenty-four actual benchmark trials, two lanes per campaign and six workspace streams. It checks duplicate command suppression, authorization isolation, ordered stream progress, terminal evidence and process restart. One local run observed 1,191 ms elapsed for the admission/completion workload and 441 ms API p95 over 79 samples. These are observations from that host and workload, not production SLOs, sustained throughput evidence or an estimate of Cloudflare charges.
 

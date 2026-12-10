@@ -2,6 +2,7 @@ import { mkdtemp } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+export { buildBackendModules } from '../build-backend.mjs';
 
 const root = new URL('../../', import.meta.url);
 export const projectPath = path => fileURLToPath(new URL(path, root));

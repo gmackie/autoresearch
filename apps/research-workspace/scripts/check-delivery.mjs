@@ -2,13 +2,17 @@ import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { build } from 'esbuild';
 import { createCandidateArtifact, createArtifact } from '../src/scientific-contract.js';
-import { createDeliveryIntent, deliveryConfiguration, DELIVERY_PROTOCOL, DELIVERY_RECEIPT_SCHEMA, discoverDeliveryCapabilities, reconcileDelivery, submitDelivery, validateDeliveryReceipt } from '../backend/delivery.js';
+import { createBenchmarkCampaignDefinition } from '../backend/scientific.js';
+import { createDeliveryIntent, deliveryConfiguration, DELIVERY_PROTOCOL, DELIVERY_RECEIPT_SCHEMA, DELIVERY_INTENT_SCHEMA, discoverDeliveryCapabilities, reconcileDelivery, submitDelivery, validateDeliveryReceipt, verifyDeliveryIntent } from '../backend/delivery.js';
 
 let passed = 0;
 const check = async (name, run) => { await run(); console.log(`PASS ${name}`); passed++; };
 const candidate = await createCandidateArtifact({ topK: 2 });
 const digest = `sha256:${'a'.repeat(64)}`, evidenceDigest = `sha256:${'b'.repeat(64)}`;
-const input = { id: 'handoff-once', workspaceId: 'workspace-1', actor: 'owner-1', campaignId: 'campaign-1', trialId: 'trial-1', target: 'source', candidateDigest: candidate.digest, contractDigest: digest, evidenceDigest, candidate, evidence: { digest: evidenceDigest, contractDigest: digest, candidateDigest: candidate.digest }, authorization: { reviewId: 'review-1', reviewer: 'owner-1', decision: 'approved', approvedAt: 1000, candidateDigest: candidate.digest, contractDigest: digest, evidenceDigest } };
+const links = { source: { repositoryId: 'repo-delivery', revision: '1'.repeat(40), treeOid: '2'.repeat(40), manifestDigest: `sha256:${'3'.repeat(64)}` }, runway: { workspaceId: 'runway-workspace', planId: 'preview-plan', planRevision: `sha256:${'4'.repeat(64)}` } };
+const { scientificContract } = await createBenchmarkCampaignDefinition({ systemLinks: links });
+const contractDigest = scientificContract.digest;
+const input = { id: 'handoff-once', workspaceId: 'workspace-1', actor: 'owner-1', campaignId: 'campaign-1', trialId: 'trial-1', target: 'source', candidateDigest: candidate.digest, contractDigest, evidenceDigest, scientificContract, candidate, evidence: { digest: evidenceDigest, contractDigest, candidateDigest: candidate.digest }, authorization: { reviewId: 'review-1', reviewer: 'owner-1', decision: 'approved', approvedAt: 1000, candidateDigest: candidate.digest, contractDigest, evidenceDigest } };
 const intent = await createDeliveryIntent(input);
 const capabilities = { protocol: DELIVERY_PROTOCOL, actions: ['create-draft-change'], idempotentSubmit: true, statusByIntent: true, exactDigestVerification: true };
 const token = crypto.randomUUID() + crypto.randomUUID();
@@ -23,10 +27,44 @@ await check('Handoff locks the exact approved candidate, contract and evidence',
   await assert.rejects(() => createDeliveryIntent({ ...input, candidateDigest: digest }), /different candidateDigest/);
   await assert.rejects(() => createDeliveryIntent({ ...input, authorization: { ...input.authorization, decision: 'pending' } }), /approved review/);
   await assert.rejects(() => createDeliveryIntent({ ...input, candidate: { ...candidate, configuration: { topK: 5 } } }), /digest/);
+  assert.deepEqual(intent.systemLinks, scientificContract.systemLinks); assert.equal(intent.systemLinksDigest, scientificContract.systemLinksDigest);
+  assert.equal(intent.authorization.systemLinksDigest, scientificContract.systemLinksDigest);
+  await assert.rejects(() => createDeliveryIntent({ ...input, systemLinks: { ...links, source: { ...links.source, revision: '5'.repeat(40) } } }), /pinned scientific contract/);
+  const other = await createBenchmarkCampaignDefinition({ systemLinks: { ...links, source: { ...links.source, revision: '6'.repeat(40) } } });
+  await assert.rejects(() => createDeliveryIntent({ ...input, scientificContract: other.scientificContract }), /approved contract/);
+});
+await check('New Source and Runway requests require complete approved pins', async () => {
+  const { scientificContract: ignored, ...unlinked } = input;
+  await assert.rejects(() => createDeliveryIntent(unlinked), /pinned repository/);
+  await assert.rejects(() => createDeliveryIntent({ ...unlinked, target: 'runway' }), /pinned repository/);
+  const partial = await createBenchmarkCampaignDefinition({ systemLinks: { source: { repositoryId: links.source.repositoryId, revision: links.source.revision } } });
+  const withContract = contract => ({ ...input, scientificContract: contract, contractDigest: contract.digest, evidence: { ...input.evidence, contractDigest: contract.digest }, authorization: { ...input.authorization, contractDigest: contract.digest } });
+  await assert.rejects(() => createDeliveryIntent(withContract(partial.scientificContract)), /tree OID/);
+  const statusOnly = await createBenchmarkCampaignDefinition({ systemLinks: { ...links, runway: { workspaceId: 'runway-workspace', deploymentId: 'deployment-reference' } } });
+  await assert.rejects(() => createDeliveryIntent({ ...withContract(statusOnly.scientificContract), target: 'runway' }), /plan ID/);
+  const runway = await createDeliveryIntent({ ...input, target: 'runway' });
+  assert.equal(runway.target, 'runway'); assert.equal(runway.action, 'create-preview-request');
+  assert.equal(runway.systemLinks.source.treeOid, links.source.treeOid); assert.equal(runway.systemLinks.source.treeDigest, undefined);
+  assert.notEqual(runway.digest, intent.digest);
+});
+await check('Legacy intents preserve their exact identity and Flightdeck never reroutes to Runway', async () => {
+  const { scientificContract: ignored, ...unlinked } = input;
+  const legacy = await createDeliveryIntent({ ...unlinked, target: 'flightdeck' });
+  assert.equal(legacy.systemLinks, undefined); assert.equal(legacy.target, 'flightdeck');
+  const legacySource = await createArtifact(DELIVERY_INTENT_SCHEMA, { ...legacy, target: 'source', action: 'create-draft-change' });
+  assert.equal(await verifyDeliveryIntent(legacySource), true);
+  assert.equal(deliveryConfiguration('flightdeck', { RESEARCH_RUNWAY: target, RESEARCH_RUNWAY_TOKEN: token }).configured, false);
+  assert.equal(deliveryConfiguration('flightdeck', { RESEARCH_DELIVERY: target, RESEARCH_DELIVERY_TOKEN: token }).configured, true);
+  assert.equal(deliveryConfiguration('runway', { RESEARCH_DELIVERY: target, RESEARCH_DELIVERY_TOKEN: token }).configured, false);
+  assert.equal(deliveryConfiguration('runway', { RESEARCH_RUNWAY: target, RESEARCH_RUNWAY_TOKEN: token }).configured, true);
+  let destination;
+  const pending = await reconcileDelivery(legacy, { RESEARCH_DELIVERY_TOKEN: token, RESEARCH_DELIVERY: { fetch(request) { destination = request.url; return Response.json({ protocol: DELIVERY_PROTOCOL, intentId: legacy.id, intentDigest: legacy.digest, workspaceId: legacy.workspaceId, target: 'flightdeck', status: 'running' }); } }, RESEARCH_RUNWAY: { fetch() { throw new Error('Legacy intent was retargeted'); } }, RESEARCH_RUNWAY_TOKEN: token });
+  assert.equal(pending.target, 'flightdeck'); assert.match(destination, /handoffs\/handoff-once$/);
 });
 await check('Missing service bindings stay unavailable and never become simulated delivery', () => {
   assert.equal(deliveryConfiguration('verify', {}).configured, false); assert.match(deliveryConfiguration('verify', {}).missing, /RESEARCH_VERIFY/);
   assert.throws(() => deliveryConfiguration('arbitrary-url', env), /Unsupported/);
+  assert.throws(() => deliveryConfiguration('constructor', env), /Unsupported/);
 });
 await check('Capability discovery precedes an authenticated idempotent submission', async () => {
   await assert.rejects(() => submitDelivery(intent, env, null), /capabilities/);

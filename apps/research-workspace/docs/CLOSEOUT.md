@@ -12,28 +12,39 @@ Measured trials contain actual observations, independent baseline comparison, pa
 
 The browser now has a workspace-wide feed, shared drafts/reviews/notes, explicit workspace switching, executable dataset selection, measured evidence views, evidence exports, and persistent command retries. The outbox saves an exact command and its key before sending; blocked storage fails before a side effect. Full candidate evidence survives later compact projections. Unavailable shared state is not substituted with fabricated measured results.
 
-The private Site exposes eighteen MCP tools plus research resources, durable trial tasks and SSE subscriptions. Commands use the same backend policy as the UI. Source, Verify, open-approval and Flightdeck handoffs are implemented as authenticated, capability-checked adapters with exact evidence authorization and a durable delivery outbox. Unconfigured receivers remain blocked.
+The private Site exposes nineteen MCP tools plus research resources, durable trial tasks and SSE subscriptions. Commands use the same backend policy as the UI. Source, Verify, open-approval and Runway handoffs are implemented as authenticated, capability-checked adapters with exact evidence authorization and a durable delivery outbox. Unconfigured receivers remain blocked.
+
+## KanBanger, Source, and Runway release
+
+Experiments now store a KanBanger project, immutable Source revision and provenance, and Runway deployment or versioned plan. Identity-only context is included in scientific contracts, assignments, receipts, checkpoints, evidence, approved intents, and live projections. Display labels remain editable; changing a pin creates a new experiment with server-resolved parent lineage. Partial drafts retain valid structure without pretending to be runnable.
+
+New Runway preview handoffs use a separate receiver binding. Existing Flightdeck target names, digests, approvals, and receivers remain unchanged. New Source/Runway handoffs enforce complete immutable inputs; external provider catalogs and deployment status remain reference-only until supported authentication is connected. [SYSTEM-LINKS.md](SYSTEM-LINKS.md) includes the detailed rollout plan and exact remaining gates.
 
 ## Verification
 
 | Surface | Observed evidence |
 | --- | --- |
 | Build | Production Vite build and bundled Site Worker; four embedded assets |
-| Selection engine | 24 scenarios, including four-goal ordering, guardrails, budgets, optional iteration cap and stale-result fencing |
-| Scientific contracts | 18 scenarios with hand-computed measurements, deterministic reruns, tamper rejection, sealed splits and paired cluster analysis |
-| Real runners | 17 scenarios, including actual evaluation, pinned edit forks, authenticated adapters, ancestry, cancellation and unknown/late usage |
-| Delivery | Seven focused scenarios; actual workerd restart test observed one external-fixture submission and one status reconciliation after a lost acknowledgement |
+| Selection engine | 27 scenarios, including four-goal ordering, guardrails, budgets, optional iteration cap and stale-result fencing |
+| Scientific contracts | 19 scenarios with hand-computed measurements, deterministic reruns, tamper rejection, sealed splits and paired cluster analysis |
+| Real runners | 18 scenarios, including actual evaluation, pinned edit forks, authenticated adapters, ancestry, cancellation and unknown/late usage |
+| Delivery | Nine focused scenarios; actual workerd restart test observed one external-fixture submission and one status reconciliation after a lost acknowledgement |
 | Browser command state | 16 focused scenarios for durable retries, storage failures, scope binding and monotonic workspace projections |
 | Runtime client | 10 focused transport/reconnect scenarios |
-| MCP | 14 protocol scenarios; tools, resources, per-request capabilities, tasks, cancellation, SSE and authorization |
-| Proxy and UI | 25 rendered states (11 existing routes and 14 production views); verified identity forwarding, fixed upstream, origin checks and redirect rejection |
-| Workerd integration | Backend harness, alarms/replay/restart, Site bridge, ranked runtime, shared workspace/private datasets, delivery recovery and bounded contention suites |
+| MCP | 15 protocol scenarios; tools, resources, per-request capabilities, tasks, cancellation, SSE and authorization |
+| Proxy and UI | 34 rendered states (11 existing routes and 23 production states); verified identity forwarding, fixed upstream, origin checks and redirect rejection |
+| Workerd integration | Nine suites: backend harness, alarms/replay/restart, Site bridge, ranked runtime, shared workspace/private datasets, linked context and lineage, delivery recovery, bounded contention, and exact runtime upgrade |
+| Evaluator compatibility | Capsule extraction reproducibility; nine grouped upgrade checks preserve original contract, development/held-out evidence and receipts under minified/unminified new builds |
 | Bounded recovery workload | Six isolated workspaces, twelve campaigns, twenty-four measured trials, two lanes per campaign, six workspace streams and a complete process restart |
-| Interactive UI | Desktop editor; four ranked goals; optional iteration toggle; parallel four-agent/two-concurrent setup; 390 px mobile dashboard and editor |
+| Provider references | Eleven focused scenarios plus actual-workerd parent/child lineage, persistence, live feed, MCP, identity-drift and workspace-isolation checks |
+| Hosted runtime read | Authenticated MCP capabilities read succeeded after upload and reported the new provider-reference and separate Runway target capabilities |
+| Interactive UI this release | Unverified: the managed preview URL routed to an unrelated application; no actions were taken there. Earlier desktop/mobile observations belong to the previous release. |
 
-Integration suites disable external network requests. Their configured local workerd compatibility date is 2026-11-25; the deployed Worker targets 2026-12-06. Local recovery and bounded load results are not production SLOs or a disaster-recovery certification. The browser preview verifies UI behavior; it has no signed-in backend identity. Hosted access and deployment identities are tracked in the private deployment record and release response.
+Integration suites disable external network requests. Their configured local workerd compatibility date is 2026-11-25; the deployed Worker targets 2026-12-06. Local recovery and bounded load results are not production SLOs or a disaster-recovery certification. The current browser preview was misrouted, so interactive behavior is not claimed by this release. Renderer checks do not substitute for authenticated hosted interaction. Hosted access and deployment identities are tracked in the private deployment record and release response.
 
 ## Operating boundary
+
+The release audit found that whole-Worker minification changed an unchanged evaluator's function-source fingerprint. The deployed v1 evaluator was extracted byte-for-byte into an immutable module with a source-range manifest. Backend builds preserve that module separately, and the upgrade regression exercises actual old durable contracts and evidence under the new runtime. See [EVALUATOR-COMPATIBILITY.md](EVALUATOR-COMPATIBILITY.md). Historical scientific identities are retained without digest substitution.
 
 The owned evaluator and concurrent search lanes are operational code. They measure a bounded retrieval configuration against an owned corpus, or a registered private retrieval dataset. They do not establish general production task quality. Its paired intervals are exploratory; deterministic reruns are not independent samples. The optional model proposer and external runner require configured services, allowed models and authoritative usage reconciliation. Their availability is discoverable.
 

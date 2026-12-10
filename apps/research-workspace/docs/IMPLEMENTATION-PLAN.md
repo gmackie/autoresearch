@@ -1,5 +1,10 @@
 # Autoresearch implementation plan
 
+## Provider integration extension
+
+The December 10 extension uses **KanBanger projects, Source repositories, and Runway deployments**. The implemented reference/contract/handoff foundation and the remaining authenticated catalog, repository resolution, deployment observation, and receiver rollout are specified with acceptance gates in [SYSTEM-LINKS.md](SYSTEM-LINKS.md). That document distinguishes current code from live integrations still requiring provider access.
+
+
 Status: implementation roadmap updated December 10, 2026. The bounded measured workspace, shared authorization, runner and delivery protocols, and MCP surface are now implemented. [IMPLEMENTATION-STATUS.md](IMPLEMENTATION-STATUS.md) records the P0–P7 code and verification boundary; [DEPLOYMENT.md](DEPLOYMENT.md) separately records hosted publication. Remaining broader-scale targets below are requirements, not achieved claims.
 
 ## 1. Outcome and current boundary
@@ -16,7 +21,7 @@ The source contains a runnable measured research slice:
 | Research | Owned retrieval evaluator, pinned baselines/datasets/scorers, actual case observations, descriptive paired analysis and separately authorized holdout | Broader independent evaluators, population/sampling design and validated adaptive-inference policies |
 | Swarms | Sequential, parallel and island lanes; bounded real candidates, ancestry/seed/checkpoints and migration; model-proposer adapter | Configured independent model collaborators and equal-budget optimizer comparisons |
 | Identity | Trusted Site subject, workspace membership/roles, scoped API/task/artifact/stream paths | Host-specific OAuth verification, organizational identity adapters and lifecycle operations |
-| Delivery | Exact approved-digest intent, authenticated capability protocol, durable status/reconciliation and blocked unavailable state | Configure and verify actual Source/Verify/open-approval/Flightdeck receivers |
+| Delivery | Exact approved-digest intent, authenticated capability protocol, durable status/reconciliation and blocked unavailable state | Configure and verify actual Source/Verify/open-approval/Runway receivers |
 | MCP | Versioned tools, resources, trial tasks, cancellation and workspace-backed subscriptions over the same API | Verify hosted OAuth and client interoperability; optional MCP Apps are not supplied |
 
 Measured and synthetic campaigns are distinct. The installed benchmark measures actual query/document retrieval; it does not invent model tokens, provider bills, p95 latency or arbitrary scorer capabilities. Durable workspace projections cover authorized campaigns while exact trial evidence is fetched separately. External adapters stay unavailable until configured, and a successful research review is not permission to merge or deploy. [Current source](../README.md), [implemented backend](BACKEND.md), and [implementation status](IMPLEMENTATION-STATUS.md) define these boundaries.
@@ -190,7 +195,7 @@ An optional MCP App can display the same Monitor/Results summaries with authenti
 | Source | Pinned checkout/tree, allowed paths, isolated candidate workspace, dependency/artifact cache | Candidate digest, patch and lineage; no automatic merge authority |
 | Verify | Pinned evaluator/test manifest, required contracts, build/test results and artifacts | Exact candidate verification request; receives signed/versioned result, not a rewritten search score |
 | open-approval | Policy evaluation and authorized decision for exact scope | Candidate/evidence digest, requested action and constraints; automation may approve only under established policy |
-| Flightdeck | Environment/capability metadata and release status | Authorized deployment/handoff request and rollback criteria; trial success alone does not deploy |
+| Runway | Environment/capability metadata and release status | Authorized deployment/handoff request and rollback criteria; trial success alone does not deploy |
 | ADLC/Bob / Atlas | Approved intent, repo/task context, constraints and permitted artifacts | Research summary, selected candidate and reusable evidence links; interfaces stay separate |
 | AI Gateway / model providers | Scoped inference and usage receipts | Bounded, traceable calls through a configured adapter; no assumed provider credentials |
 | Braintrust / other evaluation stores | Versioned datasets, scorers, experiment/trace references | Optional mirrored results with stable identities; local contract/budget authority remains intact |
@@ -209,7 +214,7 @@ These increments are ordered by dependency. Their bounded implementation is reco
 | P3 — Real single-runner slice | Isolated runner/evaluator, usage reservations and reconciliation, persisted observations and receipts | Actual candidate and evaluation reproduce; crash/cancel/duplicate callback cannot double-settle; unknown billing stays visible |
 | P4 — Real search and swarms | Sequential optimizer, parallel lanes, island migration, scoped collaborators/checkpoints | Concurrent admissions conserve budget; lane failures recover; parent/reference provenance survives; duplicate artifact proposals are controlled |
 | P5 — Research evidence | Analysis jobs, independent selection/holdout, case/cluster rules, reproducible exports, durable review | Analysis reproduces from pinned inputs; held-out data stays inaccessible to search; missing data/selection limits remain explicit |
-| P6 — MCP and integrations | Version-pinned OAuth MCP, tasks/resources/subscriptions, UI links, Source/Verify/open-approval/Flightdeck adapters | UI and tools enforce the same policy; task/stream reconnect recovers; exact-digest handoff reconciles without duplicate delivery |
+| P6 — MCP and integrations | Version-pinned OAuth MCP, tasks/resources/subscriptions, UI links, Source/Verify/open-approval/Runway adapters | UI and tools enforce the same policy; task/stream reconnect recovers; exact-digest handoff reconciles without duplicate delivery |
 | P7 — Operational readiness | Tracked workerd/failure harness, load/cost tests, migration/rollback/restore, observability and runbooks | Defined workload meets agreed SLOs; backup recovery verified; canary and rollback retain evidence and fencing |
 
 P1 and P2 can proceed in parallel once schemas are coordinated. P3 depends on both; P4 depends on real usage and evaluation. MCP read tooling can begin after P1/P2, but execution tools must wait for the same P3 guarantees as the UI. Downstream deployment dispatch waits for P5's evidence and an authorized integration policy.

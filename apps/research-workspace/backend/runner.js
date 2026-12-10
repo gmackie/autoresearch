@@ -4,6 +4,7 @@ import {
   verifyArtifact, verifyScientificContract,
 } from '../src/scientific-contract.js';
 import { evaluateBenchmarkCandidate } from './scientific.js';
+import { systemLinksDigestInput } from '../src/system-links.js';
 
 export const RUNNER_SCHEMA = 'autoresearch.runner-assignment.v1';
 export const RECEIPT_SCHEMA = 'autoresearch.runner-receipt.v1';
@@ -49,6 +50,8 @@ export async function prepareRunnerAssignment({ campaign, trial, contract = camp
   requireValue(finite(trial.leaseExpiresAt) && trial.leaseExpiresAt > now, 'The runner lease has expired.');
   requireValue(finite(trial.reservedCost) && trial.reservedCost >= 0, 'Runner allowance is invalid.');
   await verifyScientificContract(contract);
+  requireValue(canonicalJson(systemLinksDigestInput(campaign.systemLinks)) === canonicalJson(systemLinksDigestInput(contract.systemLinks)), 'Campaign system links differ from the pinned scientific contract.');
+  const linkedContext = contract.systemLinksDigest ? { systemLinks: contract.systemLinks, systemLinksDigest: contract.systemLinksDigest } : {};
   const parent = parentCandidate || trial.parentCandidate || campaign.baselineArtifact || contract.baseline;
   await verifyArtifact(parent, CANDIDATE_SCHEMA);
   const candidate = trial.candidate || await proposeBenchmarkCandidate({ seq: trial.seq, parent, lane: trial.islandId || 'shared', seed: campaign.runner?.seed || 0, trialId: trial.id });
@@ -60,6 +63,7 @@ export async function prepareRunnerAssignment({ campaign, trial, contract = camp
     campaignId: campaign.id, trialId: trial.id, workspaceId: campaign.workspaceId || null,
     epoch: trial.leaseEpoch, attempt, runner: { kind, id: campaign.runner?.id || kind },
     contract, contractDigest: contract.digest, candidate, candidateDigest: candidate.digest,
+    ...linkedContext,
     parentDigest: parent.digest, configurationDigest: await hashArtifact(candidate.configuration),
     lane: trial.islandId || 'shared', agentId: trial.agentId, seed: campaign.runner?.seed || 0,
     allowanceUsd: trial.reservedCost, deadline: trial.leaseExpiresAt, createdAt: now,
@@ -76,6 +80,9 @@ export async function verifyRunnerAssignment(assignment, { now = Date.now(), all
   requireValue(finite(assignment.allowanceUsd) && assignment.allowanceUsd >= 0 && finite(assignment.deadline) && (allowExpired || assignment.deadline > now), 'Runner deadline or allowance is invalid.');
   requireValue(assignment.policy?.split === 'development' && assignment.policy.holdoutAccessible === false && assignment.policy.userCode === false, 'Search execution cannot access holdout inputs or arbitrary code.');
   await verifyScientificContract(assignment.contract);
+  if (assignment.contract.systemLinksDigest) {
+    requireValue(plain(assignment.systemLinks) && assignment.systemLinksDigest === assignment.contract.systemLinksDigest && canonicalJson(assignment.systemLinks) === canonicalJson(assignment.contract.systemLinks), 'Runner system links differ from the pinned scientific contract.');
+  } else requireValue(assignment.systemLinks === undefined && assignment.systemLinksDigest === undefined, 'Runner context cannot be added outside the scientific contract.');
   await verifyArtifact(assignment.candidate, CANDIDATE_SCHEMA);
   requireValue(assignment.contractDigest === assignment.contract.digest && assignment.candidateDigest === assignment.candidate.digest, 'Assignment artifacts do not match their pins.');
   requireValue(assignment.candidate.trialId === assignment.trialId && assignment.candidate.parentDigest === assignment.parentDigest, 'Candidate assignment ancestry changed.');
@@ -94,6 +101,7 @@ export async function runOwnedTrial(assignment, { now = Date.now(), clock = () =
     protocol: RUNNER_PROTOCOL, assignmentId: assignment.id, assignmentDigest: assignment.digest,
     workspaceId: assignment.workspaceId, campaignId: assignment.campaignId, trialId: assignment.trialId,
     epoch: assignment.epoch, attempt: assignment.attempt, contractDigest: assignment.contractDigest,
+    ...(assignment.systemLinksDigest ? { systemLinksDigest: assignment.systemLinksDigest } : {}),
     candidateDigest: assignment.candidateDigest, evidenceDigest: evidence.digest,
     observationsDigest: await hashArtifact(evidence.observations),
     source: 'owned-pinned-evaluator', status: 'completed', finishedAt: Date.now(),
@@ -103,7 +111,7 @@ export async function runOwnedTrial(assignment, { now = Date.now(), clock = () =
     ...evidence, candidate: assignment.candidate, receipt,
     usage: receipt.usage,
     usageSettlement: { status: 'reconciled', final: true, chargedUsd: 0, reservedUsd: 0, scope: 'external-runner-charges', platformCompute: 'unpriced', invoiceComplete: false, note: 'No external model or runner charge. Cloudflare platform compute is unpriced and excluded from this authorization budget.' },
-    checkpoint: { schema: 'autoresearch.search-checkpoint.v1', assignmentId: assignment.id, contractDigest: assignment.contractDigest, candidateDigest: assignment.candidateDigest, configurationDigest: assignment.configurationDigest, parentDigest: assignment.parentDigest, lane: assignment.lane, seed: assignment.seed },
+    checkpoint: { schema: 'autoresearch.search-checkpoint.v1', assignmentId: assignment.id, contractDigest: assignment.contractDigest, candidateDigest: assignment.candidateDigest, configurationDigest: assignment.configurationDigest, parentDigest: assignment.parentDigest, lane: assignment.lane, seed: assignment.seed, ...(assignment.systemLinksDigest ? { systemLinksDigest: assignment.systemLinksDigest } : {}) },
   };
 }
 
@@ -120,7 +128,7 @@ export async function runBenchmarkTrial({ campaign, trial, now = Date.now(), ass
     cost: 0, tokens: null, latency: null, holdout: result.eligible ? 'pending' : 'blocked',
     changedPaths: ['retrieval.config.json'], changes: [result.candidate.hypothesis, `Configuration ${pinned.configurationDigest}`],
     replicates: finite(score) ? [score] : [], baselineReplicates: finite(result.baselineMetrics?.[primary]) ? [result.baselineMetrics[primary]] : [],
-    scientificEvidence: { schema: result.schema, digest: result.digest, contractDigest: pinned.contractDigest, candidateDigest: pinned.candidateDigest, observationDigest: result.receipt.observationsDigest, split: 'development', actualRuns: 1 },
+    scientificEvidence: { schema: result.schema, digest: result.digest, contractDigest: pinned.contractDigest, candidateDigest: pinned.candidateDigest, observationDigest: result.receipt.observationsDigest, split: 'development', actualRuns: 1, ...(pinned.systemLinksDigest ? { systemLinksDigest: pinned.systemLinksDigest } : {}) },
   };
 }
 
@@ -202,12 +210,14 @@ export async function reconcileRunnerUsage(handle, assignment, env) {
 export async function validateRunnerReceipt(receipt, assignment, result) {
   await verifyArtifact(receipt, RECEIPT_SCHEMA);
   for (const [key, expected] of Object.entries({ protocol: RUNNER_PROTOCOL, assignmentId: assignment.id, assignmentDigest: assignment.digest, workspaceId: assignment.workspaceId, campaignId: assignment.campaignId, trialId: assignment.trialId, epoch: assignment.epoch, attempt: assignment.attempt, contractDigest: assignment.contractDigest, candidateDigest: assignment.candidateDigest })) requireValue(receipt[key] === expected, `Runner receipt ${key} does not match the active assignment.`);
+  requireValue(receipt.systemLinksDigest === assignment.systemLinksDigest, 'Runner receipt system links differ from the active assignment.');
   requireValue(receipt.status === 'completed' && finite(receipt.finishedAt) && receipt.finishedAt >= assignment.createdAt && receipt.finishedAt <= assignment.deadline, 'Runner completion is outside its active lease.');
   requireValue(plain(result) && plain(result.metrics) && Array.isArray(result.observations) && result.observations.length > 0 && result.observations.length <= RUNNER_LIMITS.maxObservations, 'Runner evidence is invalid or contains no observations.');
   requireValue(receipt.observationsDigest === await hashArtifact(result.observations), 'Runner observation digest changed.');
   requireValue(HASH.test(receipt.evidenceDigest || '') && receipt.evidenceDigest === result.digest, 'Runner evidence digest does not match.');
   await verifyArtifact(result);
   requireValue(result.contractDigest === assignment.contractDigest && result.candidateDigest === assignment.candidateDigest && result.datasetDigest === assignment.contract.dataset.digest && result.environmentDigest === assignment.contract.environment.harnessDigest && result.split === 'development', 'Runner evidence refers to different scientific inputs.');
+  requireValue(result.systemLinksDigest === assignment.systemLinksDigest, 'Runner evidence system links differ from the active assignment.');
   parseScientificImport(result.observations, 'observations');
   for (const goal of assignment.contract.objectives) requireValue(finite(result.metrics[goal.metric]), `Runner did not measure ${goal.metric}.`);
   for (const row of result.observations) requireValue(row.contractDigest === assignment.contractDigest && row.candidateDigest === assignment.candidateDigest && row.split === 'development', 'Runner observation has mismatched scientific provenance.');

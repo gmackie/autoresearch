@@ -1,6 +1,9 @@
 // Isolated source verification; does not contact the deployed research service.
 import assert from 'node:assert/strict';
-import { build } from 'esbuild';
+import { buildBackendModules, writeBackendModules } from '../build-backend.mjs';
+import { tempDirectory } from './helpers.mjs';
+import { rm } from 'node:fs/promises';
+import { pathToFileURL } from 'node:url';
 import { personalWorkspaceId, campaignName, trialName } from '../../backend/auth.js';
 import { DatabaseSync } from 'node:sqlite';
 import { timingSafeEqual } from 'node:crypto';
@@ -9,8 +12,10 @@ import { createDefaultGoalContract } from '../../src/goal-catalog.js';
 const originalTimingSafeEqual = crypto.subtle.timingSafeEqual;
 const originalDateNow = Date.now;
 crypto.subtle.timingSafeEqual = (a, b) => timingSafeEqual(Buffer.from(a), Buffer.from(b));
-const built=await build({entryPoints:[new URL('../../backend/worker.js',import.meta.url).pathname],bundle:true,write:false,format:'esm',platform:'browser',plugins:[{name:'fake-durable-base',setup(build){build.onResolve({filter:/^cloudflare:workers$/},()=>({path:'durable-base',namespace:'fake'}));build.onLoad({filter:/.*/,namespace:'fake'},()=>({contents:'export class DurableObject { constructor(ctx,env){this.ctx=ctx;this.env=env;} }',loader:'js'}));}}]});
-const {default:worker,CampaignDO,TrialDO,WorkspaceDO,DeliveryDO}=await import(`data:text/javascript;base64,${Buffer.from(built.outputFiles[0].text).toString('base64')}`);
+const buildDirectory=await tempDirectory('autoresearch-node-backend-');
+const built=await buildBackendModules({outdir:buildDirectory,external:[],plugins:[{name:'fake-durable-base',setup(build){build.onResolve({filter:/^cloudflare:workers$/},()=>({path:'durable-base',namespace:'fake'}));build.onLoad({filter:/.*/,namespace:'fake'},()=>({contents:'export class DurableObject { constructor(ctx,env){this.ctx=ctx;this.env=env;} }',loader:'js'}));}}]});
+await writeBackendModules(built);
+const {default:worker,CampaignDO,TrialDO,WorkspaceDO,DeliveryDO}=await import(pathToFileURL(built.modules[0].path).href);
 const actor='isolated-backend-user',workspaceId=await personalWorkspaceId(actor);
 let now = 1800000000000;
 Date.now = () => now;
@@ -238,4 +243,5 @@ console.log(JSON.stringify({ ok:true, checks:'auth, body limits, identity, manua
   if (originalTimingSafeEqual === undefined) delete crypto.subtle.timingSafeEqual;
   else crypto.subtle.timingSafeEqual = originalTimingSafeEqual;
   for (const ctx of contexts) ctx.storage.db.close();
+  await rm(buildDirectory,{recursive:true,force:true});
 }

@@ -1,6 +1,8 @@
 import { DurableObject } from 'cloudflare:workers';
 import { importBenchmarkDataset } from './scientific.js';
 import { createDeliveryIntent } from './delivery.js';
+import { canonicalJson } from '../src/scientific-contract.js';
+import { normalizeSystemLinks, systemLinksDigestInput } from '../src/system-links.js';
 import { campaignName, internalRequest, validSubject, WORKSPACE_ID } from './auth.js';
 
 const KEY = /^[A-Za-z0-9_.:-]{1,128}$/;
@@ -162,18 +164,31 @@ export class WorkspaceDO extends DurableObject {
     if (prior) { if (prior.hash !== requestHash) fail(409, 'This idempotency key was used for a different command.'); return { ...this.snapshot(actor), command: { ...JSON.parse(prior.body), replayed: true } }; }
     let importedDataset;
     if(action==='dataset.save')try{importedDataset=await importBenchmarkDataset(record.manifest);}catch(error){fail(422,error.message);}
+    let draftDefinition = record.definition;
+    if(action==='draft.save' && record.definition && typeof record.definition === 'object' && !Array.isArray(record.definition)) {
+      try {
+        const normalizeContainer = value => value?.systemLinks === undefined ? value : { ...value, systemLinks: normalizeSystemLinks(value.systemLinks) };
+        draftDefinition = { ...normalizeContainer(record.definition) };
+        for(const key of ['optimization','optimizationContract'])if(draftDefinition[key] && typeof draftDefinition[key] === 'object' && !Array.isArray(draftDefinition[key]))draftDefinition[key]=normalizeContainer(draftDefinition[key]);
+      }
+      catch(error) { fail(422,error.message); }
+    }
     let evidence;
     if (['review.record','review.request','handoff.request'].includes(action)) evidence = await this.candidate(actor, record);
     let deliveryIntent;
     if(action==='handoff.request') {
+      if(['systemLinks','systemLinksDigest','scientificContract'].some(key=>Object.hasOwn(record,key)))fail(422,'Handoff system links come from the pinned campaign, not the request body.');
       if(!this.env.DELIVERIES)fail(503,'Delivery storage is unavailable.');
       const review=this.record('review',record.trialId),{trial,campaign}=evidence;
       if(!review||review.decision!=='approved')fail(409,'Approve the exact candidate before requesting a handoff.');
       if(!['benchmark','service'].includes(campaign.runner?.kind)||trial.mode!=='measured'||!trial.receipt||trial.eligible!==true||trial.holdout!=='passed')fail(409,'Delivery requires a measured candidate, authenticated execution receipt and passed held-out evaluation.');
       const candidateDigest=trial.candidate?.digest,contractDigest=campaign.scientificContract?.digest,evidenceDigest=trial.scientificEvidence?.digest||trial.digest;
       for(const [key,value]of Object.entries({candidateDigest,contractDigest,evidenceDigest})){if(review[key]!==value||record[key]&&record[key]!==value)fail(409,'The handoff differs from the approved evidence.');}
+      try { if(canonicalJson(systemLinksDigestInput(campaign.systemLinks))!==canonicalJson(systemLinksDigestInput(campaign.scientificContract?.systemLinks)))fail(409,'Campaign system links differ from the approved scientific contract.'); }
+      catch(error) { if(error instanceof RequestError)throw error;fail(422,error.message); }
+      if(trial.scientificEvidence?.contractDigest!==contractDigest||trial.scientificEvidence?.candidateDigest!==candidateDigest)fail(409,'Candidate evidence differs from the approved scientific contract.');
       const id=`handoff-${body.idempotencyKey}`;
-      const input={id,workspaceId:this.read('workspace').id,actor,campaignId:record.campaignId,trialId:record.trialId,target:record.target,candidateDigest,contractDigest,evidenceDigest,candidate:trial.candidate,evidence:{digest:evidenceDigest,contractDigest,candidateDigest},authorization:{reviewId:review.id,reviewer:review.actor,decision:'approved',candidateDigest,contractDigest,evidenceDigest,approvedAt:review.at}};
+      const input={id,workspaceId:this.read('workspace').id,actor,campaignId:record.campaignId,trialId:record.trialId,target:record.target,candidateDigest,contractDigest,evidenceDigest,scientificContract:campaign.scientificContract,candidate:trial.candidate,evidence:{digest:evidenceDigest,contractDigest,candidateDigest},authorization:{reviewId:review.id,reviewer:review.actor,decision:'approved',candidateDigest,contractDigest,evidenceDigest,approvedAt:review.at}};
       try{deliveryIntent=await createDeliveryIntent(input);}catch(error){fail(422,error.message);}
       const alarm=await this.ctx.storage.getAlarm();if(alarm===null||alarm>Date.now()+15000)await this.ctx.storage.setAlarm(Date.now()+15000);
     }
@@ -197,7 +212,7 @@ export class WorkspaceDO extends DurableObject {
           changed = { subject: record.subject, role: action === 'member.remove' ? null : record.role };
         } else if (action === 'draft.save') {
           safeId(record.id); text(record.name,160,'Draft name'); if (!record.definition || typeof record.definition !== 'object' || Array.isArray(record.definition)) fail(422,'A draft definition is required.');
-          changed=this.put('draft',record.id,{name:record.name,definition:record.definition,actor},record.expectedRevision);
+          changed=this.put('draft',record.id,{name:record.name,definition:draftDefinition,actor},record.expectedRevision);
         } else if (action === 'dataset.save') {
           safeId(record.id); text(record.name,160,'Dataset name');
           if (!record.manifest || typeof record.manifest !== 'object' || Array.isArray(record.manifest)) fail(422,'A dataset manifest is required.');
@@ -208,15 +223,15 @@ export class WorkspaceDO extends DurableObject {
           changed=this.put('annotation',record.id,{campaignId:record.campaignId,trialId:record.trialId||null,text:text(record.text,8000,'Annotation'),actor},record.expectedRevision);
         } else if(action==='handoff.request') {
           const review=this.record('review',record.trialId);
-          if(review?.decision!=='approved'||review.at!==deliveryIntent.authorization.approvedAt||review.candidateDigest!==deliveryIntent.candidateDigest||review.evidenceDigest!==deliveryIntent.evidenceDigest)fail(409,'The approval changed while preparing the handoff.');
-          changed=this.put('handoff',deliveryIntent.id,{workspaceId:deliveryIntent.workspaceId,campaignId:deliveryIntent.campaignId,trialId:deliveryIntent.trialId,target:deliveryIntent.target,candidateDigest:deliveryIntent.candidateDigest,contractDigest:deliveryIntent.contractDigest,evidenceDigest:deliveryIntent.evidenceDigest,status:'queued',actor,sourceCursor:0});
+          if(review?.decision!=='approved'||review.at!==deliveryIntent.authorization.approvedAt||review.candidateDigest!==deliveryIntent.candidateDigest||review.contractDigest!==deliveryIntent.contractDigest||review.evidenceDigest!==deliveryIntent.evidenceDigest)fail(409,'The approval changed while preparing the handoff.');
+          changed=this.put('handoff',deliveryIntent.id,{workspaceId:deliveryIntent.workspaceId,campaignId:deliveryIntent.campaignId,trialId:deliveryIntent.trialId,target:deliveryIntent.target,candidateDigest:deliveryIntent.candidateDigest,contractDigest:deliveryIntent.contractDigest,evidenceDigest:deliveryIntent.evidenceDigest,intentDigest:deliveryIntent.digest,...(deliveryIntent.systemLinks?{systemLinks:deliveryIntent.systemLinks,systemLinksDigest:deliveryIntent.systemLinksDigest}:{}),status:'queued',actor,sourceCursor:0});
           this.sql.exec('INSERT INTO workspace_outbox (id,body,due,attempts) VALUES (?,?,?,0)',deliveryIntent.id,JSON.stringify(deliveryIntent),now);
         } else if (action === 'review.request' || action === 'review.record') {
           const {trial,campaign}=evidence;
           if (action === 'review.record' && !['approved','rejected'].includes(record.decision)) fail(422,'Choose approved or rejected.');
           if (action === 'review.record' && record.decision === 'approved' && (trial.eligible === false || trial.critical || trial.holdout !== 'passed')) fail(409,'Approval requires eligibility, no critical failures, and a passed held-out evaluation.');
           const digest=trial.candidate?.digest||trial.candidateArtifact?.digest||trial.revision;
-          const value={campaignId:record.campaignId,trialId:record.trialId,candidateDigest:digest,contractDigest:campaign.scientificContract?.digest||campaign.contractId,evidenceDigest:trial.scientificEvidence?.digest||trial.digest||null,actor,at:now};
+          const value={campaignId:record.campaignId,trialId:record.trialId,candidateDigest:digest,contractDigest:campaign.scientificContract?.digest||campaign.contractId,evidenceDigest:trial.scientificEvidence?.digest||trial.digest||null,...(campaign.scientificContract?.systemLinksDigest?{systemLinksDigest:campaign.scientificContract.systemLinksDigest}:{}),actor,at:now};
           if(action==='review.request')changed=this.put('review-request',record.trialId,value);
           else { changed=this.put('review',record.trialId,{...value,decision:record.decision,note:text(record.note,8000,'Decision note')}); this.sql.exec('DELETE FROM workspace_records WHERE kind = ? AND id = ?','review-request',record.trialId); }
         } else fail(422,'Unsupported workspace action.');
@@ -237,7 +252,9 @@ export class WorkspaceDO extends DurableObject {
     try{const result=this.ctx.storage.transactionSync(()=>{
       const prior=this.record('handoff',body.id);if(!prior)fail(404,'Handoff intent is not registered in the workspace.');
       if((prior.sourceCursor||0)>=body.cursor)return{ok:true,accepted:false,replayed:true};
-      if(prior.candidateDigest!==body.handoff.candidateDigest||prior.evidenceDigest!==body.handoff.evidenceDigest)fail(409,'Handoff projection changed approved artifacts.');
+      for(const key of ['workspaceId','campaignId','trialId','target','candidateDigest','contractDigest','evidenceDigest','systemLinksDigest'])if(prior[key]!==body.handoff[key])fail(409,'Handoff projection changed approved artifacts or system links.');
+      if(prior.intentDigest&&prior.intentDigest!==body.handoff.intentDigest)fail(409,'Handoff projection changed the approved intent.');
+      if(canonicalJson(prior.systemLinks||null)!==canonicalJson(body.handoff.systemLinks||null))fail(409,'Handoff projection changed pinned system links.');
       const record=this.put('handoff',body.id,{...body.handoff,sourceCursor:body.cursor});this.append('handoff.projected',{record});return{ok:true,accepted:true};
     });committed=true;return result;}finally{this.pendingFrames=null;if(committed)for(const frame of frames)this.broadcast(frame);}
   }
@@ -255,7 +272,7 @@ export class WorkspaceDO extends DurableObject {
         let succeeded=false;
         try {
           const intent=JSON.parse(item.body),review=this.record('review',intent.trialId);
-          if(review?.decision!=='approved'||review.candidateDigest!==intent.candidateDigest||review.evidenceDigest!==intent.evidenceDigest) {
+          if(review?.decision!=='approved'||review.id!==intent.authorization.reviewId||review.at!==intent.authorization.approvedAt||review.candidateDigest!==intent.candidateDigest||review.contractDigest!==intent.contractDigest||review.evidenceDigest!==intent.evidenceDigest) {
             this.ctx.storage.transactionSync(()=>{this.sql.exec('DELETE FROM workspace_outbox WHERE id = ?',item.id);const old=this.record('handoff',item.id);this.put('handoff',item.id,{...old,status:'cancelled',reason:'The approval changed before dispatch.'});this.append('handoff.cancelled',{id:item.id});});
             continue;
           }

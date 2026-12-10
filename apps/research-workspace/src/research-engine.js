@@ -1,4 +1,5 @@
 import {createDefaultGoalContract,normalizeGoalContract,validateGoalContract,orderGoalObjectives,goalPriorityLabel} from './goal-catalog.js';
+import {systemLinksDigestInput} from './system-links.js';
 import {evaluationContractFor,cases,criticalCase} from './model.js';
 
 export const ENGINE_VERSION='research-runtime-v3';
@@ -289,14 +290,21 @@ export function tickResearchState(input,now=Date.now()){
 }
 
 export function applyContractChange(input,id,raw,now=Date.now()){
- const contract=normalizeGoalContract(raw),issues=validateGoalContract(contract);if(issues.length)throw new Error(issues.map(x=>x.message).join(' '));const c=input.campaigns.find(c=>c.id===id);if(!c)throw new Error('Campaign not found');
+ const c=input.campaigns.find(c=>c.id===id);if(!c)throw new Error('Campaign not found');
+ const contract=normalizeGoalContract({...raw,systemLinks:raw.systemLinks===undefined?c.systemLinks:raw.systemLinks}),issues=validateGoalContract(contract);if(issues.length)throw new Error(issues.map(x=>x.message).join(' '));
  const pins={...pinnedFields(c),...pinnedFields(raw)};
  const previousContract=normalizeGoalContract(c);
- const scientific=JSON.stringify([previousContract.objectives,previousContract.constraints,previousContract.selectionStrategy,previousContract.scope,pinnedFields(c)])!==JSON.stringify([contract.objectives,contract.constraints,contract.selectionStrategy,contract.scope,pins])||(raw.contractId!=null&&raw.contractId!==c.contractId);
+ const scientific=JSON.stringify([previousContract.objectives,previousContract.constraints,previousContract.selectionStrategy,previousContract.scope,systemLinksDigestInput(previousContract.systemLinks),pinnedFields(c)])!==JSON.stringify([contract.objectives,contract.constraints,contract.selectionStrategy,contract.scope,systemLinksDigestInput(contract.systemLinks),pins])||(raw.contractId!=null&&raw.contractId!==c.contractId);
  if(scientific&&(input.trials.some(t=>t.campaign===id)||c.scientificContract)){
    const version=(c.contractVersion||1)+1,baseId=`${id}-v${version}-${now}`;
    let forkId=baseId,suffix=1;while(input.campaigns.some(item=>item.id===forkId))forkId=`${baseId}-${suffix++}`;
-   const nextCampaign=createResearchCampaign({...contract,...pins,contractId:`demo-${forkId}-contract-v${version}`},{id:forkId,now});
+   const forkPins={...pins};
+   // A measured fork is a new definition. The authenticated runtime must rebuild
+   // its scientific identity and baseline before it is runnable; old artifacts
+   // cannot claim to bind a different source/project/deployment context.
+   if(isMeasuredCampaign(c))for(const key of ['scientificContract','scientificContractDigest','baselineArtifact','baseline','baselineMetrics'])delete forkPins[key];
+   const nextCampaign=createResearchCampaign({...contract,...forkPins,contractId:`${isMeasuredCampaign(c)?'pending':'demo'}-${forkId}-contract-v${version}`},{id:forkId,now});
+   if(isMeasuredCampaign(c))nextCampaign.contractPending=true;
    nextCampaign.parentCampaignId=id;nextCampaign.parentContractId=c.contractId;nextCampaign.contractVersion=version;
    const state=addResearchCampaign(input,nextCampaign,now);return{state,campaign:state.campaigns.find(item=>item.id===forkId),forked:true};
  }

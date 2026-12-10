@@ -9,6 +9,7 @@ import {
   createBenchmarkCampaignDefinition, evaluateBenchmarkCandidate, importBenchmarkDataset,
   getBenchmarkDatasetManifest, analyzeObservations, benchmarkCapabilities,
 } from '../backend/scientific.js';
+import { emptySystemLinks, systemLinksDigestInput } from '../src/system-links.js';
 
 const tests = [];
 const test = (name, run) => tests.push({ name, run });
@@ -83,6 +84,29 @@ test('operational limits do not rewrite scientific identity', async () => {
   const changed = await createBenchmarkCampaignDefinition({ stop: { maxIterations: null, budgetUsd: 99 }, swarm: { mode: 'parallel', agents: 4, maxInFlight: 2, strategy: 'hill-climb' } }, { dataset: tiny });
   assert.equal(changed.scientificContract.digest, contract.digest);
   assert.equal(changed.stop.maxIterations, null);
+});
+
+test('empty external references retain legacy digests and labels do not change pinned identity', async () => {
+  const empty = await createBenchmarkCampaignDefinition({ systemLinks: emptySystemLinks() }, { dataset: tiny });
+  assert.equal(empty.scientificContract.digest, contract.digest);
+  assert.equal(Object.hasOwn(empty.scientificContract, 'systemLinks'), false);
+  assert.equal(Object.hasOwn(empty.scientificContract, 'systemLinksDigest'), false);
+  const links = { kanbanger: { workspaceId: 'project-workspace', projectId: 'project-one', name: 'Display name' }, source: { repositoryId: 'repo-one', revision: '1'.repeat(40), treeOid: '2'.repeat(40), manifestDigest: `sha256:${'3'.repeat(64)}`, repositoryName: 'Display repository' }, runway: { workspaceId: 'delivery-workspace', planId: 'preview-plan', planRevision: `sha256:${'4'.repeat(64)}` } };
+  const linked = await createBenchmarkCampaignDefinition({ systemLinks: links }, { dataset: tiny });
+  assert.deepEqual(linked.scientificContract.systemLinks, systemLinksDigestInput(links));
+  assert.equal(linked.scientificContract.systemLinks.source.repositoryName, undefined);
+  assert.equal(linked.scientificContract.systemLinksDigest, await hashArtifact(systemLinksDigestInput(links)));
+  assert.notEqual(linked.scientificContract.digest, contract.digest);
+  const renamed = await createBenchmarkCampaignDefinition({ systemLinks: { ...links, source: { ...links.source, repositoryName: 'Corrected display name' } } }, { dataset: tiny });
+  assert.equal(renamed.scientificContract.digest, linked.scientificContract.digest);
+  const changed = await createBenchmarkCampaignDefinition({ systemLinks: { ...links, source: { ...links.source, revision: '5'.repeat(40) } } }, { dataset: tiny });
+  assert.notEqual(changed.scientificContract.digest, linked.scientificContract.digest);
+  const evidence = await evaluateBenchmarkCandidate({ contract: linked.scientificContract, candidate, dataset: tiny });
+  assert.equal(evidence.systemLinksDigest, linked.scientificContract.systemLinksDigest);
+  assert.ok(evidence.observations.every(row => row.contractDigest === linked.scientificContract.digest));
+  const forged = await createArtifact(SCIENTIFIC_SCHEMA, { ...linked.scientificContract, systemLinksDigest: `sha256:${'6'.repeat(64)}` });
+  await assert.rejects(() => verifyScientificContract(forged), /System links digest/);
+  await assert.rejects(() => createBenchmarkCampaignDefinition({ systemLinks: { source: { repositoryId: 'repo-one', revision: 'main' } } }), /System links/);
 });
 
 test('goal order and scientific inputs create new immutable identities', async () => {

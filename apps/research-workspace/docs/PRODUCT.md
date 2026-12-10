@@ -40,7 +40,7 @@ The intended review path is campaign → candidate → matched case comparison �
 | Source | Revisions and candidate patches. |
 | Verify | Required verification and regression checks for an exact candidate. |
 | open-approval | Auditable promotion decisions and policy-driven approvals. |
-| Flightdeck | Deployment and rollout of approved artifacts. |
+| Runway | Deployment and rollout of approved artifacts. |
 | Atlas | Catalog references, service ownership, and discovery. |
 | Nathan / Gatekeeper | Identity, group context, and authorization decisions. |
 

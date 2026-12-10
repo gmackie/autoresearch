@@ -346,4 +346,39 @@ check('Legacy durations stay separate from named p95 and upgrades keep fixture e
   assert.equal(upgraded.campaigns.find(item=>item.id==='context').bestPrimary,87.6);
 });
 
+check('KanBanger labels are display metadata and immutable source changes fork measured history',()=>{
+  const systemLinks={kanbanger:{workspaceId:'workspace:imports',projectId:'project:one',name:'Research project'},source:{repositoryId:'repo-one',revision:'a'.repeat(40)}};
+  const initial=campaignState({systemLinks});
+  assert.equal(c(initial).project,'Research project');
+  const state=finish(start(initial),'linked-evidence',{task_quality:82,cost_usd:.4});
+  const before=structuredClone(c(state).systemLinks);
+  const renamed=applyContractChange(state,'test',{...c(state).optimization,systemLinks:{...systemLinks,kanbanger:{...systemLinks.kanbanger,name:'Project renamed'}}},20000);
+  assert.equal(renamed.forked,false);assert.equal(renamed.campaign.project,'Project renamed');
+  assert.deepEqual(c(state).systemLinks,before,'Display edits cannot mutate original evidence metadata.');
+  const changed=applyContractChange(renamed.state,'test',{...renamed.campaign.optimization,systemLinks:{...renamed.campaign.systemLinks,source:{...systemLinks.source,revision:'b'.repeat(40)}}},30000);
+  assert.equal(changed.forked,true);assert.equal(changed.campaign.parentCampaignId,'test');
+  assert.equal(changed.campaign.systemLinks.source.revision,'b'.repeat(40));
+  assert.equal(changed.state.campaigns.find(row=>row.id==='test').systemLinks.source.revision,'a'.repeat(40));
+  assert.equal(changed.state.trials[0].campaign,'test');
+});
+
+check('Legacy configuration updates preserve linked identities and branch-only references cannot run',()=>{
+  const state=campaignState({systemLinks:{source:{repositoryId:'repo-one',revision:'a'.repeat(40)}}});
+  const {systemLinks,...olderClientContract}=c(state).optimization;
+  const updated=applyContractChange(state,'test',{...olderClientContract,stop:{...olderClientContract.stop,budgetUsd:2000}},1);
+  assert.equal(updated.campaign.systemLinks.source.revision,'a'.repeat(40));
+  assert.throws(()=>campaignState({systemLinks:{source:{repositoryId:'repo-one',revision:'main'}}}),/40-character/);
+  assert.throws(()=>campaignState({systemLinks:{kanbanger:{projectId:'project-only'}}}),/workspace/);
+});
+
+check('A measured fork requests a new server contract instead of reusing incompatible scientific artifacts',()=>{
+  const systemLinks={source:{repositoryId:'repo-one',revision:'a'.repeat(40)}};
+  const state=campaignState({systemLinks,runner:{kind:'benchmark'},scientificContract:{digest:'previous-contract',systemLinks},scientificContractDigest:'previous-contract',baselineArtifact:{digest:'previous-baseline'},baselineMetrics:{task_quality:80}});
+  const changed=applyContractChange(state,'test',{...c(state).optimization,systemLinks:{source:{repositoryId:'repo-two',revision:'b'.repeat(40)}}},20000);
+  assert.equal(changed.forked,true);assert.equal(changed.campaign.contractPending,true);
+  assert.equal(changed.campaign.scientificContract,undefined);assert.equal(changed.campaign.scientificContractDigest,undefined);assert.equal(changed.campaign.baselineArtifact,undefined);
+  assert.deepEqual(changed.campaign.baselineMetrics,{});assert.equal(changed.campaign.baseline,null);
+  assert.equal(changed.state.campaigns.find(row=>row.id==='test').scientificContract.digest,'previous-contract');
+});
+
 console.log(`\n${checks} research-engine scenarios passed.`);

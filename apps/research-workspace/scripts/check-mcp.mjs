@@ -32,6 +32,7 @@ function fixtureApi() {
     if (path === '/campaigns/experiment' && body === undefined) return { ok: true, state };
     if (path === '/campaigns/experiment' && body) return { ok: true, created: true, state };
     if (path === '/campaigns/experiment/contract') return { ok: true, contract: { digest: 'fixture-contract' } };
+    if (path === '/campaigns/experiment/links') return { ok: true, campaignId: 'experiment', systemLinks: { kanbanger: { workspaceId: 'workspace', projectId: 'project' }, source: { repositoryId: 'repo', revision: 'a'.repeat(40) } }, referenceVerification: 'unverified', deploymentObservation: null };
     const trial = /^\/campaigns\/experiment\/trials\/([A-Za-z0-9_-]+)$/.exec(path);
     if (trial) { if (!trials.has(trial[1])) throw Object.assign(new Error('Trial not found.'), { status: 404 }); return { ok: true, trial: trials.get(trial[1]) }; }
     if (path === '/campaigns/experiment/commands') {
@@ -90,6 +91,21 @@ test('tool reads and resources use the same authoritative API', async () => {
   assert.deepEqual(list.result.resources.map(row => row.uri), ['research://workspace', 'research://campaign/experiment']);
   const rejected = await rpc(message('resources/read', { uri: 'https://untrusted.test/private' }), fixture);
   assert.equal(rejected.error.code, -32602);
+});
+
+test('linked context uses authorized read paths and Runway remains distinct from legacy Flightdeck', async () => {
+  const fixture = fixtureApi();
+  const tool = await rpc(message('tools/call', { name: 'research_get_system_links', arguments: { campaignId: 'experiment' } }), fixture);
+  assert.equal(tool.result.structuredContent.referenceVerification, 'unverified');
+  assert.equal(tool.result.structuredContent.deploymentObservation, null);
+  const resource = await rpc(message('resources/read', { uri: 'research://links/experiment' }), fixture);
+  assert.deepEqual(JSON.parse(resource.result.contents[0].text), tool.result.structuredContent);
+  const created = await rpc(message('tools/call', { name: 'research_request_handoff', arguments: { campaignId: 'experiment', trialId: 'candidate', target: 'runway', idempotencyKey: 'runway-request' } }), fixture);
+  assert.equal(created.result.structuredContent.command.record.target, 'runway');
+  const legacy = await rpc(message('tools/call', { name: 'research_request_handoff', arguments: { campaignId: 'experiment', trialId: 'candidate', target: 'flightdeck', idempotencyKey: 'legacy-request' } }), fixture);
+  assert.equal(legacy.result.structuredContent.command.record.target, 'flightdeck');
+  const forged = await rpc(message('tools/call', { name: 'research_get_system_links', arguments: { campaignId: 'experiment', actor: 'someone-else' } }), fixture);
+  assert.equal(forged.error.code, -32602);
 });
 
 test('non-task clients get a receipt and stable retry identity', async () => {

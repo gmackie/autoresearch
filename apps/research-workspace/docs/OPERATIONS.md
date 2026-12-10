@@ -29,6 +29,8 @@ New campaign/trial names include the authorized workspace ID. Legacy unscoped ob
 
 ### Rollback
 
+Backend releases use `scripts/build-backend.mjs` and upload its complete module graph. Keep the evaluator capsule external and byte-identical; whole-Worker minification previously changed its function-source fingerprint during unrelated application edits. Run the old-to-new workerd regression before publication. [EVALUATOR-COMPATIBILITY.md](EVALUATOR-COMPATIBILITY.md) records the preserved deployed identity and extraction provenance. Do not rewrite existing contract digests to accommodate a rebuild.
+
 Retain the prior source commit, built Worker artifact, live binding/migration metadata, and scientific evaluator identity before release. Roll back code only to a version that still exports all established Durable Object classes and understands stored records. A migration adding a class is not undone by deleting the class or its namespace. If an older build lacks WorkspaceDO/DeliveryDO, prepare a compatibility rollback build that retains them and disables the failing entry point.
 
 Pause admission before a change affecting runner or scorer behavior. Let bounded work settle, or cancel and retain unknown provider charges. Scientific contracts pin evaluator function identity: a changed implementation cannot silently re-evaluate an old contract. A code rollback that changes evaluator identity may make that contract unavailable; use its original pinned evaluator or create a new scientific version. Do not rewrite the contract digest to bypass this check.
@@ -44,7 +46,10 @@ Pause admission before a change affecting runner or scorer behavior. Let bounded
 | Source | `RESEARCH_SOURCE`, `RESEARCH_SOURCE_TOKEN` | Handoff persists `blocked` until a compatible receiver is available |
 | Verify | `RESEARCH_VERIFY`, `RESEARCH_VERIFY_TOKEN` | Same |
 | open-approval | `RESEARCH_APPROVAL`, `RESEARCH_APPROVAL_TOKEN` | Same |
-| Delivery/Flightdeck | `RESEARCH_DELIVERY`, `RESEARCH_DELIVERY_TOKEN` | Same; adapter requests a preview, not production rollout |
+| Runway | `RESEARCH_RUNWAY`, `RESEARCH_RUNWAY_TOKEN` | Exact Source and plan pins required; preview request only |
+| Legacy Flightdeck | `RESEARCH_DELIVERY`, `RESEARCH_DELIVERY_TOKEN` | Retains historical target identity; never redirected to the Runway binding |
+
+Catalog connections are separate from these handoff bindings. Current KanBanger/Source/Runway catalog capabilities report reference-only. Follow [SYSTEM-LINKS.md](SYSTEM-LINKS.md) for per-user catalog authorization and receiver requirements.
 
 These are service bindings, not client-supplied URLs. Configure the intended receiver in the same authorized deployment context. Keep credentials in secrets; never source, links, request bodies from the browser, exported evidence or logs. Protocol capabilities are checked before external submission. Use [RUNNERS.md](RUNNERS.md) and [DELIVERY.md](DELIVERY.md) to implement and verify receivers before enabling bindings.
 

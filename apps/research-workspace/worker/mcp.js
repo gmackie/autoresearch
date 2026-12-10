@@ -21,8 +21,8 @@ function validateArguments(args,schema){
 }
 function resourcePath(uri){
   if(uri==='research://workspace')return '/workspace';
-  let m=/^research:\/\/(campaign|contract)\/([A-Za-z0-9_-]{1,80})$/.exec(uri||'');
-  if(m)return `/campaigns/${m[2]}${m[1]==='contract'?'/contract':''}`;
+  let m=/^research:\/\/(campaign|contract|links)\/([A-Za-z0-9_-]{1,80})$/.exec(uri||'');
+  if(m)return `/campaigns/${m[2]}${m[1]==='campaign'?'':'/'+m[1]}`;
   m=/^research:\/\/trial\/([A-Za-z0-9_-]{1,80})\/([A-Za-z0-9_-]{1,160})$/.exec(uri||'');
   if(m)return `/campaigns/${m[1]}/trials/${m[2]}`;
   invalid('Unknown research resource.');
@@ -43,6 +43,7 @@ async function callTool(name,args,params,api){
     case 'research_capabilities':return toolResult(await api('/runtime'));
     case 'research_get_experiment':return toolResult(await api(campaign));
     case 'research_get_contract':return toolResult(await api(campaign+'/contract'));
+    case 'research_get_system_links':return toolResult(await api(campaign+'/links'));
     case 'research_get_evidence':return toolResult(await api(`${campaign}/trials/${args.trialId}`));
     case 'research_audit':return toolResult(await api('/workspace/audit'));
     case 'research_get_handoff':return toolResult(await api(`/handoffs/${args.handoffId}`));

@@ -9,12 +9,14 @@ The workspace supports both clearly labeled synthetic examples and **actual dete
 - [Implementation status](docs/IMPLEMENTATION-STATUS.md) maps the P0–P7 plan to current code and remaining deployment/scale gates.
 - [Detailed plan](docs/IMPLEMENTATION-PLAN.md) describes the broader architecture and scientific contract.
 - [Operations runbook](docs/OPERATIONS.md) covers migrations, rollback, credentials, recovery, retention and measured limits.
+- [Evaluator compatibility](docs/EVALUATOR-COMPATIBILITY.md) explains the immutable scoring module and old-to-new runtime upgrade check.
+- [KanBanger, Source, and Runway](docs/SYSTEM-LINKS.md) documents saved provider references, scientific pinning, exact handoffs, and the remaining live-connection rollout.
 - [Scientific contracts](docs/SCIENTIFIC-CONTRACTS.md), [runners](docs/RUNNERS.md), and [delivery](docs/DELIVERY.md) document executable interfaces and evidence.
 - [Production checklist](docs/PRODUCTION-CHECKLIST.md) and [closeout record](docs/CLOSEOUT.md) separate repeatable checks from release observations.
 
 ## Product experience
 
-Dashboard, Experiments and Reviews form the main navigation. A selected experiment shares Monitor, Results and Candidates. The editor groups Goals, Guardrails, Limits and Agents and saves from any tab. Advanced details expand on demand.
+Dashboard, Experiments and Reviews form the main navigation. A selected experiment shares Monitor, Results and Candidates. The editor groups Goals, Guardrails, Limits and Agents and saves from any tab. Advanced details expand on demand. Project, code & deployment links a KanBanger project, an immutable Source revision, and a Runway plan or deployment. References survive drafts, evidence, and agent handoffs; live catalogs remain explicitly unconnected.
 
 Primary, secondary, tertiary and quaternary goals are visible and reorderable; additional goals are supported up to sixteen. Ordered priorities compare exact values in order, so a lower goal decides only after higher goals tie. Primary-only and Pareto modes remain distinct. Optional targets do not imply weights or tolerances. [Ranked goal semantics](docs/RANKED-GOALS.md) explain selection and versioning.
 
@@ -44,7 +46,7 @@ The browser has a durable command outbox for ambiguous requests. Workspace snaps
 
 The Site includes a versioned MCP implementation with tool discovery, workspace/experiment/contract/evidence resources, trial tasks, single-trial cancellation, and workspace-backed subscriptions. Authentication stays at the hosting boundary; the backend service secret is never an MCP client credential. Supported protocol behavior is defined in `worker/mcp-catalog.js` and checked by `scripts/check-mcp.mjs`; successful hosted OAuth provisioning must be verified separately from local protocol tests.
 
-Source, Verify, open-approval and delivery/Flightdeck handoffs use exact-digest service-binding protocols. Missing receivers show `blocked`. Configured receivers must advertise idempotent submission, status by intent and artifact verification. A lost acknowledgement leads to status recovery, not a new operation. Current actions create a draft, verification request, approval evidence request or preview; production rollout needs downstream authorization.
+Source, Verify, open-approval and Runway handoffs use exact-digest service-binding protocols. Missing receivers show `blocked`. Configured receivers must advertise idempotent submission, status by intent and artifact verification. A lost acknowledgement leads to status recovery, not a new operation. Current actions create a draft, verification request, approval evidence request or preview; production rollout needs downstream authorization. New Source/Runway handoffs require the exact pinned context. Historical Flightdeck intents keep their original binding and identity.
 
 ## Development and verification
 
@@ -66,6 +68,7 @@ React, Vite, Tailwind and `@cloudflare/kumo` build the UI. The Site Worker embed
 
 | Source | Responsibility |
 | --- | --- |
+| `src/system-links.js`, `src/SystemLinks.jsx` | Typed provider references, validation, pinned identities and concise setup |
 | `src/GoalEditor.jsx`, `src/goal-catalog.js` | Ranked goals, guardrails, limits and agent setup |
 | `src/scientific-contract.js`, `backend/scientific.js` | Canonical scientific identity, installed scorers, bounded imports and actual evaluation |
 | `src/research-engine.js` | Admission, selection, cancellation, reconciliation and stop rules |

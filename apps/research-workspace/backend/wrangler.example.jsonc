@@ -1,7 +1,13 @@
 {
   "$schema": "../node_modules/wrangler/config-schema.json",
   "name": "autoresearch-lab-runtime",
-  "main": "worker.js",
+  "main": "../dist/runtime/worker.js",
+  "build": { "command": "node scripts/build-backend.mjs", "cwd": ".." },
+  "no_bundle": true,
+  "find_additional_modules": true,
+  "preserve_file_names": true,
+  "base_dir": "../dist/runtime",
+  "rules": [{ "type": "ESModule", "globs": ["evaluators/*.mjs"], "fallthrough": true }],
   "compatibility_date": "2026-12-06",
   "workers_dev": true,
   "durable_objects": {

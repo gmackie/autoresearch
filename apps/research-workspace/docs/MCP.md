@@ -77,7 +77,7 @@ A legacy `initialize` handshake advertises `2025-11-25` for older clients. The c
 | Purpose | Tools |
 | --- | --- |
 | Workspace and execution availability | `research_workspace`, `research_capabilities`, `research_audit` |
-| Experiment definition and inspection | `research_create_experiment`, `research_get_experiment`, `research_get_contract` |
+| Experiment definition and inspection | `research_create_experiment`, `research_get_experiment`, `research_get_contract`, `research_get_system_links` |
 | Search execution | `research_run_trial`, `research_control_search` |
 | Candidate evidence and holdout | `research_get_evidence`, `research_evaluate_holdout` |
 | Human decisions | `research_request_review`, `research_record_review` |
@@ -92,6 +92,14 @@ Tool execution errors such as a backend authorization denial are returned as a c
 
 The catalog's capability and description fields do not establish that an external runner or downstream receiver has been configured. Read `research_capabilities`. The owned retrieval benchmark runs real deterministic measurements; the synthetic runner remains explicitly labeled. Reviews, approval records and handoff requests do not authorize a merge or production deployment. See [RUNNERS.md](RUNNERS.md), [SCIENTIFIC-CONTRACTS.md](SCIENTIFIC-CONTRACTS.md) and [DELIVERY.md](DELIVERY.md) for those boundaries.
 
+## Linked project, code, and deployment
+
+`research_create_experiment.definition.systemLinks` accepts the typed contract in [SYSTEM-LINKS.md](SYSTEM-LINKS.md). Resolve IDs and immutable pins through providers the caller can access; do not reuse a synthetic catalog or treat a label as an identity. The saved record remains unverified by the provider until an authorized adapter resolves it. The research contract still hashes those exact supplied pins.
+
+`research_get_system_links` and its resource template use the same workspace authorization as experiment reads. The response distinguishes `contractBound` from `referenceVerification`, and reports no deployment observation when none has been obtained. Catalog availability is reported independently of delivery bindings in `research_capabilities`.
+
+`research_request_handoff` accepts the new `runway` target. Context is loaded from the approved durable experiment; it cannot be supplied as a tool override. The historical `flightdeck` target remains a separate identity. Neither target authorizes production deployment.
+
 ## Resources
 
 `resources/list` returns the selected workspace and its projected campaigns. `resources/templates/list` describes the parameterized contract and evidence resources. Every `resources/read` resolves through the same authorized API as the corresponding tool:
@@ -101,6 +109,7 @@ The catalog's capability and description fields do not establish that an externa
 | `research://workspace` | Shared workspace snapshot, campaign projections, reviews and other authorized records. |
 | `research://campaign/{campaignId}` | Authoritative campaign state and retained trial history. |
 | `research://contract/{campaignId}` | Immutable scientific contract and its content digest. |
+| `research://links/{campaignId}` | Saved KanBanger, Source, and Runway references, context digest, contract binding, and explicit verification/connection state. |
 | `research://trial/{campaignId}/{trialId}` | Candidate state, available evidence and authenticated execution receipt. |
 
 Workspace projections intentionally omit large case-level evidence. Read the trial resource for full evidence. Dataset manifests expose identities, split counts and digests; a contract resource is not a route to private held-out case inputs. Evidence from an explicitly authorized holdout evaluation is recorded separately from development evidence.

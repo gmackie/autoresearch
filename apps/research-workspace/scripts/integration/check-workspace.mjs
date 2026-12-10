@@ -1,16 +1,16 @@
 // Real workerd verification of authorization, durable workspace state and replay.
 import assert from 'node:assert/strict';
 import { rm } from 'node:fs/promises';
-import { build } from 'esbuild';
+import { buildBackendModules } from '../build-backend.mjs';
 import { Miniflare, Log, LogLevel, convertV4MiniflareOptions } from 'miniflare';
 import { projectPath, tempDirectory, compatibilityDate, waitUntil } from './helpers.mjs';
 import { createBenchmarkCampaignInput } from '../../src/scientific-contract.js';
 import { createDefaultGoalContract } from '../../src/goal-catalog.js';
 
 const directory = await tempDirectory('autoresearch-workspace-');
-const bundle = await build({entryPoints:[projectPath('backend/worker.js')],bundle:true,write:false,format:'esm',platform:'browser',external:['cloudflare:workers'],target:'es2022'});
+const bundle = await buildBackendModules();
 const token=crypto.randomUUID()+crypto.randomUUID();
-const options={...convertV4MiniflareOptions({name:'workspace-test',modules:true,script:bundle.outputFiles[0].text,compatibilityDate,cf:false,bindings:{RESEARCH_SERVICE_TOKEN:token},durableObjects:{DELIVERIES:{className:'DeliveryDO',useSQLite:true},WORKSPACES:{className:'WorkspaceDO',useSQLite:true},CAMPAIGNS:{className:'CampaignDO',useSQLite:true},TRIALS:{className:'TrialDO',useSQLite:true}},resourcePersistencePath:directory,log:new Log(LogLevel.ERROR),outboundService:()=>new Response('External requests disabled.',{status:503})}),enableDevRegistry:false};
+const options={...convertV4MiniflareOptions({name:'workspace-test',modules:bundle.modules,modulesRoot:bundle.modulesRoot,compatibilityDate,cf:false,bindings:{RESEARCH_SERVICE_TOKEN:token},durableObjects:{DELIVERIES:{className:'DeliveryDO',useSQLite:true},WORKSPACES:{className:'WorkspaceDO',useSQLite:true},CAMPAIGNS:{className:'CampaignDO',useSQLite:true},TRIALS:{className:'TrialDO',useSQLite:true}},resourcePersistencePath:directory,log:new Log(LogLevel.ERROR),outboundService:()=>new Response('External requests disabled.',{status:503})}),enableDevRegistry:false};
 let mf; const sockets=[];
 async function api(actor,path,body,workspace){const response=await mf.dispatchFetch(`http://localhost/api${path}`,{method:body===undefined?'GET':'POST',headers:{authorization:`Bearer ${token}`,...(actor?{'x-research-actor':actor}:{}),...(workspace?{'x-research-workspace':workspace}:{}),...(body===undefined?{}:{'content-type':'application/json'})},...(body===undefined?{}:{body:JSON.stringify(body)})});return{status:response.status,body:await response.json()};}
 async function command(actor,action,record,key=crypto.randomUUID(),workspace){return api(actor,'/workspace/commands',{action,record,idempotencyKey:key},workspace);}
@@ -27,8 +27,15 @@ try{
  assert.equal((await api('user-bob','/campaigns/scoped')).status,404,'same public ID does not leak other workspace');
  await waitUntil(async()=>((await api('user-alice','/workspace')).body.state.campaigns||[]).some(c=>c.id==='scoped'),'Campaign projection did not persist');
  const live=await stream('user-alice','/workspace/stream');await waitUntil(()=>live.messages[0]?.type==='workspace.snapshot','Workspace snapshot missing');
- const draft={id:'draft-one',name:'Pinned draft',definition:{objectives:contract.objectives},expectedRevision:0};
+ const draft={id:'draft-one',name:'Pinned draft',definition:{objectives:contract.objectives,systemLinks:{source:{repositoryId:' repo-draft '}}},expectedRevision:0};
  const saved=await command('user-alice','draft.save',draft,'save-draft');assert.equal(saved.status,200);assert.equal(saved.body.command.record.revision,1);
+ assert.equal(saved.body.command.record.definition.systemLinks.source.repositoryId,'repo-draft','Partial draft references are normalized without inventing a revision');
+ assert.equal(saved.body.command.record.definition.systemLinks.source.revision,undefined);
+ for(const container of ['top','optimization','optimizationContract']) {
+   const unsafe={systemLinks:{source:{repositoryId:'repo-draft',token:'test-forbidden-field'}}};
+   const definition=container==='top'?unsafe:{[container]:unsafe};
+   assert.equal((await command('user-alice','draft.save',{id:`invalid-${container}`,name:'Rejected credentials',definition},`invalid-${container}`)).status,422,'Credentials cannot hide in a draft context alias');
+ }
  const duplicate=await command('user-alice','draft.save',draft,'save-draft');assert.equal(duplicate.body.command.replayed,true);assert.equal(duplicate.body.command.record.revision,1);
  assert.equal((await command('user-alice','draft.save',{...draft,name:'Changed'},'save-draft')).status,409,'idempotency payload conflict');
  assert.equal((await command('user-alice','draft.save',{...draft,name:'Changed'},'other-key')).status,409,'optimistic revision conflict');
@@ -54,11 +61,16 @@ try{
  assert.equal((await command('user-alice','review.request',{campaignId:'review-fixture',trialId:imported.id})).status,200);
  assert.equal((await command('user-alice','review.record',{campaignId:'review-fixture',trialId:imported.id,decision:'approved',note:'Cannot bypass the held-out gate.'})).status,409);
  assert.equal((await command('user-alice','review.record',{campaignId:'review-fixture',trialId:imported.id,decision:'rejected',note:'Keep the baseline until independent evaluation.'})).status,200);
- const measured=createBenchmarkCampaignInput({name:'Measured workspace verification',stop:{maxIterations:3,budgetUsd:2},swarm:{mode:'parallel',agents:2,maxInFlight:2}});
+ const systemLinks={kanbanger:{workspaceId:'project-workspace',projectId:'project-one',name:'Project label'},source:{repositoryId:'repo-workspace',revision:'1'.repeat(40),treeOid:'2'.repeat(40),manifestDigest:'sha256:'+('3'.repeat(64)),repositoryName:'Repository label'},runway:{workspaceId:'runway-workspace',planId:'preview-plan',planRevision:'sha256:'+('4'.repeat(64))}};
+ const measured=createBenchmarkCampaignInput({name:'Measured workspace verification',systemLinks,stop:{maxIterations:3,budgetUsd:2},swarm:{mode:'parallel',agents:2,maxInFlight:2}});
  const createdMeasured=await api('user-alice','/campaigns/measured',{campaign:measured});assert.equal(createdMeasured.status,201,JSON.stringify(createdMeasured.body));
  assert.ok(createdMeasured.body.state.campaigns[0].scientificContract.digest.startsWith('sha256:'));
+ assert.equal(createdMeasured.body.state.campaigns[0].scientificContract.systemLinks.source.revision,systemLinks.source.revision);
+ assert.equal(createdMeasured.body.state.campaigns[0].scientificContract.systemLinks.source.repositoryName,undefined);
  const changedScientific=structuredClone(createdMeasured.body.state.campaigns[0]);changedScientific.objectives[0].direction='minimize';changedScientific.optimization.objectives[0].direction='minimize';
  assert.equal((await api('user-alice','/campaigns/measured/commands',{action:'configure',contract:changedScientific,idempotencyKey:'drift-contract'})).status,409,'scientific pins cannot drift before first evidence');
+ const changedSource=structuredClone(createdMeasured.body.state.campaigns[0]);changedSource.systemLinks.source.revision='5'.repeat(40);changedSource.optimization.systemLinks.source.revision='5'.repeat(40);
+ assert.equal((await api('user-alice','/campaigns/measured/commands',{action:'configure',contract:changedSource,idempotencyKey:'drift-source'})).status,409,'Source revisions cannot change behind an existing scientific contract');
  const changedPolicy=structuredClone(createdMeasured.body.state.campaigns[0]);changedPolicy.stop.budgetUsd=3;changedPolicy.optimization.stop.budgetUsd=3;
  const configured=await api('user-alice','/campaigns/measured/commands',{action:'configure',contract:changedPolicy,idempotencyKey:'policy-revision'});assert.equal(configured.status,200,JSON.stringify(configured.body));
  assert.equal(configured.body.state.campaigns[0].scientificContract.digest,createdMeasured.body.state.campaigns[0].scientificContract.digest);
@@ -79,10 +91,19 @@ try{
  assert.equal(heldoutTrial.holdout,'passed','The pinned first-candidate fixture passes holdout');
  {
    const approved=await command('user-alice','review.record',{campaignId:'measured',trialId:selected.id,decision:'approved',note:'Pinned candidate and sealed evidence reviewed.'});assert.equal(approved.status,200,JSON.stringify(approved.body));
+   assert.equal(approved.body.command.record.systemLinksDigest,createdMeasured.body.state.campaigns[0].scientificContract.systemLinksDigest);
+   const injected=await command('user-alice','handoff.request',{...handoffRecord,systemLinks:{source:{repositoryId:'different-repo',revision:'f'.repeat(40)}}},'injected-context');assert.equal(injected.status,422,'Request context cannot replace the approved campaign pins');
    const handoff=await command('user-alice','handoff.request',handoffRecord,'exact-handoff');assert.equal(handoff.status,200,JSON.stringify(handoff.body));
    const handoffId=handoff.body.command.record.id;
    await waitUntil(async()=>{const s=(await api('user-alice','/workspace')).body.state;return s.handoffs.some(h=>h.id===handoffId&&h.status==='blocked');},'Unavailable handoff did not project its blocked state');
    const details=await api('user-alice',`/handoffs/${handoffId}`);assert.equal(details.body.handoff.status,'blocked');assert.equal(details.body.handoff.candidateDigest,selected.candidate.digest);assert.equal(details.body.handoff.productionDeployAuthorized,false);
+   assert.equal(details.body.handoff.systemLinksDigest,createdMeasured.body.state.campaigns[0].scientificContract.systemLinksDigest);
+   for(const target of ['source','runway']) {
+     const linkedHandoff=await command('user-alice','handoff.request',{...handoffRecord,target},`linked-${target}`);assert.equal(linkedHandoff.status,200,JSON.stringify(linkedHandoff.body));
+     const linkedId=linkedHandoff.body.command.record.id;
+     await waitUntil(async()=>{const entry=(await api('user-alice',`/handoffs/${linkedId}`));return entry.status===200&&entry.body.handoff.status==='blocked';},'A disconnected target must remain blocked');
+     const pinned=await api('user-alice',`/handoffs/${linkedId}`);assert.equal(pinned.body.handoff.target,target);assert.equal(pinned.body.handoff.systemLinks.source.revision,systemLinks.source.revision);assert.equal(pinned.body.handoff.systemLinks.runway.planRevision,systemLinks.runway.planRevision);
+   }
    assert.equal((await api('user-bob',`/handoffs/${handoffId}`)).status,404,'Handoff is scoped to its workspace');
  }
  const replayHoldout=await api('user-alice','/campaigns/measured/commands',{action:'holdout',trialId:selected.id,idempotencyKey:'release-holdout'});assert.equal(replayHoldout.body.command.replayed,true);
@@ -99,7 +120,7 @@ try{
  const audit=await api('user-alice','/workspace/audit');assert.ok(audit.body.events.some(e=>e.type==='review.record'));
  for(const socket of sockets)try{socket.close();}catch{}
  await mf.dispose();mf=new Miniflare(options);
- const restored=await api('user-alice','/workspace');assert.equal(restored.body.state.drafts[0].name,'Pinned draft');assert.equal(restored.body.state.reviews[imported.id].note,'Keep the baseline until independent evaluation.');assert.ok(restored.body.cursor>=before.body.cursor);
+ const restored=await api('user-alice','/workspace');assert.equal(restored.body.state.drafts[0].name,'Pinned draft');assert.equal(restored.body.state.drafts[0].definition.systemLinks.source.repositoryId,'repo-draft');assert.equal(restored.body.state.reviews[imported.id].note,'Keep the baseline until independent evaluation.');assert.ok(restored.body.cursor>=before.body.cursor);
  assert.equal((await command('user-alice','draft.save',draft,'save-draft')).body.command.replayed,true,'acknowledgement survives process restart');
  console.log(JSON.stringify({ok:true,checks:['actor required','personal isolation','workspace authorization','campaign namespace isolation','durable projection','WebSocket snapshots and replay','idempotency and conflict','optimistic revisions','viewer read-only','membership revocation on both stream types','owner preservation','review gates','durable decisions and audit','process restart','actual benchmark execution','pinned evidence and runner receipts','sealed holdout','holdout search lock','scientific configure immutability','approved exact-digest handoff','unconfigured target blocked','handoff tenant isolation','server-validated executable datasets','sealed dataset manifests','custom dataset execution'],workspaceEvents:live.messages.length,externalRequests:'disabled',compatibilityDate}));
 }finally{for(const socket of sockets)try{socket.close();}catch{}try{await mf?.dispose();}finally{await rm(directory,{recursive:true,force:true});}}
