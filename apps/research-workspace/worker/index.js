@@ -2,7 +2,7 @@ import {handleMcp} from './mcp.js';
 import {MCP_VERSION,RESEARCH_TOOLS,MCP_CAPABILITIES} from './mcp-catalog.js';
 /** Sites authenticates the caller; backend credentials never reach the browser. */
 const json=(body,status=200)=>new Response(JSON.stringify(body),{status,headers:{'content-type':'application/json; charset=utf-8','cache-control':'no-store','x-content-type-options':'nosniff'}});
-const validPath=path=>['/runtime','/benchmarks'].includes(path)||/^\/workspace(?:\/(?:commands|stream|audit))?$/.test(path)||/^\/handoffs\/[A-Za-z0-9_.:-]{1,159}(?:\/reconcile)?$/.test(path)||/^\/campaigns\/[A-Za-z0-9_-]{1,80}(?:\/(?:commands|stream|contract|links|trials\/[A-Za-z0-9_-]{1,160}))?$/.test(path);
+const validPath=path=>['/runtime','/benchmarks','/paradigms'].includes(path)||/^\/workspace(?:\/(?:commands|stream|audit))?$/.test(path)||/^\/handoffs\/[A-Za-z0-9_.:-]{1,159}(?:\/reconcile)?$/.test(path)||/^\/campaigns\/[A-Za-z0-9_-]{1,80}(?:\/(?:commands|stream|contract|links|trials\/[A-Za-z0-9_-]{1,160}))?$/.test(path);
 async function boundedJson(request){
   if(!request.headers.get('content-type')?.toLowerCase().startsWith('application/json'))throw Object.assign(new Error('Use application/json.'),{status:415});
   const reader=request.body?.getReader();if(!reader)throw Object.assign(new Error('JSON body required.'),{status:400});

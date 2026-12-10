@@ -11,12 +11,12 @@
     "check:ui": "node scripts/check-ui.mjs",
     "check:runtime": "node scripts/check-runtime-client.mjs",
     "check:proxy": "node scripts/check-site-worker.mjs",
-    "check": "npm run check:evaluator && npm run check:engine && npm run check:system-links && npm run check:scientific && npm run check:runner && npm run check:delivery && npm run check:ui && npm run check:runtime && npm run check:workspace-client && npm run check:mcp && npm run check:proxy",
+    "check": "npm run check:evaluator && npm run check:engine && npm run check:system-links && npm run check:recipes && npm run check:search && npm run check:scientific && npm run check:runner && npm run check:delivery && npm run check:ui && npm run check:runtime && npm run check:workspace-client && npm run check:mcp && npm run check:proxy",
     "check:backend": "node scripts/integration/check-backend.mjs",
     "check:workerd": "node scripts/integration/check-workerd.mjs",
     "check:bridge": "node scripts/integration/check-site-bridge.mjs",
     "check:ranked-runtime": "node scripts/integration/check-ranked-runtime.mjs",
-    "check:integration": "npm run check:backend && npm run check:workerd && npm run check:bridge && npm run check:ranked-runtime && npm run check:workspace && npm run check:links-workerd && npm run check:delivery-workerd && npm run check:load-recovery && npm run check:upgrade-workerd",
+    "check:integration": "npm run check:backend && npm run check:workerd && npm run check:bridge && npm run check:ranked-runtime && npm run check:workspace && npm run check:links-workerd && npm run check:repository-workerd && npm run check:search-workerd && npm run check:delivery-workerd && npm run check:load-recovery && npm run check:upgrade-workerd",
     "check:scientific": "node scripts/check-scientific-contract.mjs",
     "check:runner": "node scripts/check-runner.mjs",
     "check:delivery": "node scripts/check-delivery.mjs",
@@ -30,7 +30,11 @@
     "check:workspace-client": "node scripts/check-workspace-client.mjs",
     "build:backend": "node scripts/build-backend.mjs",
     "check:evaluator": "node scripts/check-evaluator-capsule.mjs",
-    "check:upgrade-workerd": "node scripts/integration/check-runtime-upgrade.mjs"
+    "check:upgrade-workerd": "node scripts/integration/check-runtime-upgrade.mjs",
+    "check:recipes": "node scripts/check-repository-recipes.mjs",
+    "check:search": "node scripts/check-search-policy.mjs",
+    "check:repository-workerd": "node scripts/integration/check-repository-plans.mjs",
+    "check:search-workerd": "node scripts/integration/check-search-workerd.mjs"
   },
   "dependencies": {
     "@cloudflare/kumo": "^2.19.1",

@@ -3,6 +3,8 @@ import { importBenchmarkDataset } from './scientific.js';
 import { createDeliveryIntent } from './delivery.js';
 import { canonicalJson } from '../src/scientific-contract.js';
 import { normalizeSystemLinks, systemLinksDigestInput } from '../src/system-links.js';
+import {normalizeRepositoryPlan} from '../src/repository-recipes.js';
+import {normalizeSearchPolicy} from '../src/search-policy.js';
 import { campaignName, internalRequest, validSubject, WORKSPACE_ID } from './auth.js';
 
 const KEY = /^[A-Za-z0-9_.:-]{1,128}$/;
@@ -167,14 +169,17 @@ export class WorkspaceDO extends DurableObject {
     let draftDefinition = record.definition;
     if(action==='draft.save' && record.definition && typeof record.definition === 'object' && !Array.isArray(record.definition)) {
       try {
-        const normalizeContainer = value => value?.systemLinks === undefined ? value : { ...value, systemLinks: normalizeSystemLinks(value.systemLinks) };
+        const normalizeContainer = value => ({...value,...(value?.systemLinks===undefined?{}:{systemLinks:normalizeSystemLinks(value.systemLinks)}),...(value?.repository===undefined?{}:{repository:normalizeRepositoryPlan(value.repository)}),...(value?.search===undefined?{}:{search:normalizeSearchPolicy(value.search)})});
         draftDefinition = { ...normalizeContainer(record.definition) };
         for(const key of ['optimization','optimizationContract'])if(draftDefinition[key] && typeof draftDefinition[key] === 'object' && !Array.isArray(draftDefinition[key]))draftDefinition[key]=normalizeContainer(draftDefinition[key]);
       }
       catch(error) { fail(422,error.message); }
     }
     let evidence;
-    if (['review.record','review.request','handoff.request'].includes(action)) evidence = await this.candidate(actor, record);
+    if (['review.record','review.request','handoff.request'].includes(action)) {
+      evidence = await this.candidate(actor, record);
+      if(evidence.trial.selectionPending)fail(409,'Complete or explicitly stop the comparison group before reviewing or handing off this candidate.');
+    }
     let deliveryIntent;
     if(action==='handoff.request') {
       if(['systemLinks','systemLinksDigest','scientificContract'].some(key=>Object.hasOwn(record,key)))fail(422,'Handoff system links come from the pinned campaign, not the request body.');

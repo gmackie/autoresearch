@@ -6,10 +6,12 @@ import {renderToString} from 'react-dom/server';
 import {createBenchmarkCampaignDefinition,evaluateBenchmarkCandidate} from '../backend/scientific.js';
 import {createCandidateArtifact} from '../src/scientific-contract.js';
 import {createResearchCampaign} from '../src/research-engine.js';
+import {REPOSITORY_RECIPES,REPOSITORY_KINDS,createRepositoryRecipeDefinition} from '../src/repository-recipes.js';
+import {SEARCH_METHODS,DEFAULT_SEARCH_POLICY} from '../src/search-policy.js';
 const directory=new URL('../node_modules/.cache/autoresearch-check/',import.meta.url);
 await mkdir(directory,{recursive:true});
 const output=new URL('app.mjs',directory);
-await build({entryPoints:{app:'src/App.jsx',production:'src/ProductionViews.jsx',links:'src/SystemLinks.jsx',editor:'src/GoalEditor.jsx'},bundle:true,platform:'node',format:'esm',packages:'external',loader:{'.css':'empty'},outdir:directory.pathname,outExtension:{'.js':'.mjs'},logLevel:'silent'});
+await build({entryPoints:{app:'src/App.jsx',production:'src/ProductionViews.jsx',links:'src/SystemLinks.jsx',editor:'src/GoalEditor.jsx',paradigms:'src/RepositoryPlan.jsx',live:'src/LiveWorkspace.jsx'},bundle:true,platform:'node',format:'esm',packages:'external',loader:{'.css':'empty'},outdir:directory.pathname,outExtension:{'.js':'.mjs'},logLevel:'silent'});
 const oldStorage=Object.getOwnPropertyDescriptor(globalThis,'localStorage'),oldWindow=Object.getOwnPropertyDescriptor(globalThis,'window');
 globalThis.localStorage={getItem:()=>null};
 globalThis.window={location:{hash:''}};
@@ -31,6 +33,8 @@ try{
  const {MeasuredEvidence,WorkspaceSettings,ScientificLibrary,RuntimeConnections,EvidenceHandoffs}=await import(new URL('production.mjs',directory).href);
  const {SystemLinksSummary,SystemLinksEditor,SystemConnectionStatus}=await import(new URL('links.mjs',directory).href);
  const {GoalEditor}=await import(new URL('editor.mjs',directory).href);
+ const {RepositoryPlanEditor,RepositoryRecipeLibrary,SearchMethodEditor,SearchPolicySummary,SearchStepSummary}=await import(new URL('paradigms.mjs',directory).href);
+ const {default:LiveWorkspace}=await import(new URL('live.mjs',directory).href);
  const now=Date.UTC(2026,11,10,12);
  const definition=await createBenchmarkCampaignDefinition({name:'Measured UI benchmark'});
  const campaign=createResearchCampaign(definition,{id:'ui-benchmark',now});
@@ -84,6 +88,43 @@ try{
  assert.match(missingPins,/<button[^>]*\sdisabled=""[^>]*>[\s\S]*?Request handoff/);
  const legacyHandoff=renderChecked('evidence handoff / Runway and legacy intents',EvidenceHandoffs,{workspace,campaign:{...campaign,systemLinks},trial,review,handoffs:[{...handoff,id:'handoff-legacy',target:'flightdeck'},{...handoff,id:'handoff-runway',target:'runway'}],onToast:noop},['value="runway"','Runway · preview request','Flightdeck (legacy)','Runway','unknown']);
  assert.ok(!legacyHandoff.includes('value="flightdeck"'));
+ const plan=createRepositoryRecipeDefinition('frontend-performance');
+ for(const recipe of REPOSITORY_RECIPES){
+  const values=createRepositoryRecipeDefinition(recipe.id);
+  const planHtml=renderChecked(`repository recipe / ${recipe.id}`,GoalEditor,{initialValues:values,onSave:noop,onClose:noop,onSaveDraft:noop},['Optimization recipe','Repository plan · evaluator required','Save plan','Download plan',recipe.label.replaceAll('&','&amp;')]);
+  assert.ok(!planHtml.includes('>Create experiment</'));
+  assert.ok(!planHtml.includes('value="benchmark"'));
+ }
+ const offlinePlan=renderChecked('repository plan / download while workspace disconnected',GoalEditor,{initialValues:plan,onSave:noop,onClose:noop},['Download plan','Save plan','Plan only · evaluator required']);
+ assert.match(offlinePlan,/<button[^>]*disabled=""[^>]*>[\s\S]*?Save plan/);
+ renderChecked('repository plan / explicit simulation',GoalEditor,{initialValues:{...plan,runner:{kind:'synthetic'}},onSave:noop,onClose:noop,onSaveDraft:noop},['Demo · simulated','Repository code is not executed.','Create experiment','Simulation · no repository execution']);
+ const partialPlan={...plan,repository:{...plan.repository,commands:plan.repository.commands.map((command,index)=>index===0?{...command,argv:'["npm",'}:command),evaluation:{...plan.repository.evaluation,harnessDigest:'sha256:',repetitions:''}}};
+ renderChecked('repository plan / partial draft is editable',GoalEditor,{initialValues:partialPlan,onSave:noop,onClose:noop,onSaveDraft:noop},['Download plan','Save plan','sha256:']);
+ renderChecked('repository plan / malformed command explains validation',RepositoryPlanEditor,{value:partialPlan.repository,definition:partialPlan,onChange:noop,validate:true},['aria-invalid="true"','Commands must use an argv array','Compatible repository evaluator','Repository evaluator required']);
+ for(const kind of REPOSITORY_KINDS)renderChecked(`repository recipe library / ${kind.id}`,RepositoryRecipeLibrary,{onSelect:noop,initialKind:kind.id},['Start with your repo','Use recipe',kind.label.replaceAll('&','&amp;'),'Repository execution requires a compatible evaluator']);
+ for(const method of SEARCH_METHODS){
+  const value={...DEFAULT_SEARCH_POLICY,method:method.id};
+  const html=renderChecked(`search method / ${method.id}`,SearchMethodEditor,{value,onChange:noop},[method.label.replaceAll('&','&amp;'),'Search seed']);
+  for(const [id,label] of [['best-of-n','Candidates per comparison'],['beam','Beam width'],['random-restart','Non-improving trials before restart']])assert.equal(html.includes(`aria-label="${label}"`),method.id===id,`${method.id} only shows relevant controls`);
+ }
+ renderChecked('search policy / partial seed stays editable',SearchMethodEditor,{value:{...DEFAULT_SEARCH_POLICY,seed:''},onChange:noop,validate:true},['Search seed must be a whole number']);
+ const searchEditor=renderChecked('goal editor / search and concurrency separate',GoalEditor,{initialValues:{...definition,search:{...DEFAULT_SEARCH_POLICY,method:'best-of-n'}},initialSection:'swarm',onSave:noop,onClose:noop},['Search method','Candidates per comparison','Agent coordination','Number of agents','Maximum concurrent trials']);
+ assert.ok(!searchEditor.includes('Evolutionary search'));
+ renderChecked('search policy / ordered goal ranking remains independent',SearchPolicySummary,{campaign:{...campaign,selectionStrategy:'lexicographic',search:{...DEFAULT_SEARCH_POLICY,method:'beam'}}},['Beam search','3 retained parents']);
+ const cohortTrial={...trial,selectionPending:true,search:{method:'best-of-n',parentTrialId:'baseline',cohortId:'group-ui',cohortIndex:1,cohortSize:4}};
+ function assertButtonDisabled(html,label){const button=[...html.matchAll(/<button\b([^>]*)>([\s\S]*?)<\/button>/g)].find(match=>match[2].replace(/<[^>]*>/g,'').trim()===label);assert.ok(button,`Missing button: ${label}`);assert.match(button[1],/\sdisabled=""/,`${label} must be disabled until cohort selection completes`);}
+ const pendingActions=renderChecked('cohort selection / holdout and review blocked',MeasuredEvidence,{...measuredProps,campaign:{...campaign,execution:{...campaign.execution,enabled:false}},trials:[{...cohortTrial,eligible:true,holdout:'pending'}],selectedId:cohortTrial.id,reviews:{}},['Complete the comparison group, or stop the search','Finalize holdout','Request review']);
+ assertButtonDisabled(pendingActions,'Finalize holdout');assertButtonDisabled(pendingActions,'Request review');
+ const pendingDelivery=renderChecked('cohort selection / handoff blocked despite approval',EvidenceHandoffs,{workspace,campaign:{...campaign,systemLinks},trial:cohortTrial,review,handoffs:[],onToast:noop},['Delivery is unavailable until selection completes.','Request handoff']);
+ assertButtonDisabled(pendingDelivery,'Request handoff');
+ renderChecked('cohort selection / partial resolution explained',SearchStepSummary,{trial:{...cohortTrial,selectionPending:false,searchResolution:{truncated:true,admitted:2,requested:4}}},['Partial comparison:','planned candidates were admitted. Selection used eligible completed results.']);
+
+ renderChecked('search step / cohort waits before selection',SearchStepSummary,{trial:cohortTrial},['Best of N','Pinned baseline','2','4','Waiting for the remaining candidates']);
+ renderChecked('search step / beam ancestry',SearchStepSummary,{trial:{...trial,search:{method:'beam',parentTrialId:trial.id,beamParentRank:1,beamParents:['baseline',trial.id]}}},['Beam search','Admitted parent',trial.id,'Beam parent']);
+ renderChecked('search step / seeded trajectory',SearchStepSummary,{trial:{...trial,search:{method:'random-restart',parentTrialId:'baseline',trajectoryId:'trajectory-ui',trajectoryStep:0,restarted:true}}},['Random restart','Seeded restart']);
+ const pendingMonitor=renderChecked('live monitor / cohort is not an incumbent',LiveWorkspace,{campaign:{...campaign,search:{...DEFAULT_SEARCH_POLICY,method:'best-of-n'}},trials:[cohortTrial],agents:[],events:[],live:{},onAction:noop,onTrial:noop,onConfigure:noop,onToast:noop},['Awaiting group','Best of N','Waiting for the remaining candidates']);
+ assert.ok(!pendingMonitor.includes('Evolutionary search'));
+ renderChecked('connections / repository execution reported separately',RuntimeConnections,{onToast:noop,initialState:{protocolVersion:'2026-07-28',tools:[],runtime:{capabilities:{repositoryPlans:{supportsPlans:true,supportsExecution:false,configured:false}}}}},['Repository evaluator','Required · not installed','repository code requires a separate adapter']);
  console.log(`UI rendering: ${checks} scenarios passed (11 legacy routes and ${checks-11} production-view states).`);
 }finally{
  if(oldStorage)Object.defineProperty(globalThis,'localStorage',oldStorage);else delete globalThis.localStorage;

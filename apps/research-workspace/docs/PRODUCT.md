@@ -1,10 +1,10 @@
 # Autoresearch: product and architecture
 
-Status: interactive UI prototype and proposed production design. Updated December 6, 2026.
+Status: durable measured retrieval workspace, repository experiment planning, and explicitly marked future production extensions. Updated December 10, 2026. [IMPLEMENTATION-STATUS.md](IMPLEMENTATION-STATUS.md) records executable capabilities; [DEPLOYMENT.md](DEPLOYMENT.md) records the hosted release.
 
 ## Purpose
 
-Autoresearch is a dedicated workspace for measuring and improving agent behavior. A user should be able to define an improvement goal, authorize a bounded search, follow experiments, understand regressions, and decide whether the resulting candidate deserves promotion. It sits beside Atlas and ADLC/bob as its own application.
+Autoresearch is a dedicated workspace for defining and running measurable improvement searches. A user can define ranked goals and guardrails, authorize a bounded owned-retrieval search, follow experiments, understand regressions, and review exact candidate evidence. Frontend, backend, and full-stack repository recipes extend that setup into durable plans; their code execution requires a separately installed repository evaluator. Autoresearch sits beside Atlas and ADLC/bob as its own application, with explicit KanBanger project, Source repository, and Runway deployment context.
 
 The central question is: **what improved, against which evidence, within which constraints?** A higher average score alone is insufficient. The interface should expose affected cases, cost, latency, variability, and mandatory checks alongside the proposed change.
 
@@ -22,19 +22,20 @@ The central question is: **what improved, against which evidence, within which c
 
 Keeping a candidate advances the search. Promoting it changes the approved baseline or releases an artifact. These are separate decisions. A campaign may improve task completion, reduce context or tool use, optimize model routing, improve a scorer, or benchmark code. Each requires its own metric direction and constraints; unlike metrics must not be collapsed into an unexplained universal quality score.
 
-## Prototype scope
+## Current product scope
 
-This prototype uses React and Cloudflare Kumo to explore campaigns, candidate comparisons, datasets, scorers, runs, review decisions, and integration boundaries. The experience should support a compact desktop workspace, two-pane tablet inspection, and focused mobile views. Progress bars and status rows make ongoing work inspectable without requiring a diagram.
+The React and Cloudflare Kumo UI covers campaigns, candidate comparisons, datasets, scorers, runs, review decisions, and integration boundaries. A shared authorized backend persists workspace drafts, experiments, trial evidence, and review records. The interface targets desktop, tablet, and phone use; each release records the actual interactive/device verification performed.
 
-All displayed experiments and performance values are illustrative. Interactive controls operate on browser-local demo state. Simulated activity is not a running agent, a compute job, or a live event feed. Browser persistence is local to the browser and is not a shared durable backend. Integration descriptions are design proposals, not connection status. No UI action in this prototype should claim it submitted a real approval, deployed a revision, changed a repository, or launched paid inference.
+Measured experiments execute a bounded lexical-retrieval evaluator and retain actual observations and receipts. A separate explicit synthetic mode remains illustrative. Repository plans save and export setup without execution; provider-reference cards do not establish a live connection or a completed deployment. The installed benchmark does not execute arbitrary code, change repositories, or call a paid model. External execution and delivery require their configured authorized adapters.
 
-The intended review path is campaign → candidate → matched case comparison → supporting trace → decision. Creating or pausing a demo campaign, filtering regressions, inspecting a dataset, and recording a local decision should make that workflow concrete. Backend execution, real credentials, multi-user authorization, and external writes are subsequent implementation work.
+The review path is campaign → candidate → matched case comparison → supporting evidence → decision. Six bounded search methods operate on the retrieval domain; selection policy and concurrency are separate. Repository recipes define what a future code evaluator must measure for page speed, accessibility, bundles, APIs, databases, resource use, and full-stack journeys. [REPOSITORY-PARADIGMS.md](REPOSITORY-PARADIGMS.md) contains the current recipe/search semantics and remaining execution plan.
 
 ## Production ownership
 
 | System | Proposed responsibility |
 | --- | --- |
 | Autoresearch | Campaigns, hypotheses, search policies, runner leases, budgets, candidate lineage, and evidence assembly. |
+| KanBanger | Project ownership, task context, and the acceptance intent associated with the optimization work. |
 | Braintrust, optional | Dataset and scorer integration, experiment results, traces, comparison, and annotation. |
 | ADLC / bob | Authorizing intent, linked tasks, agent sessions, and discussion. |
 | Source | Revisions and candidate patches. |
@@ -47,6 +48,8 @@ The intended review path is campaign → candidate → matched case comparison �
 Braintrust should be an adapter rather than a required source of identity for every domain object. Preserve provider IDs alongside application IDs so results can be reconciled without conflating a campaign, a run, and a vendor experiment.
 
 ## Proposed Cloudflare and Effect architecture
+
+The current implementation uses four SQLite Durable Object classes: WorkspaceDO, CampaignDO, TrialDO, and DeliveryDO. They own authorization/discovery, search coordination, per-trial execution, and downstream intent recovery respectively. [BACKEND.md](BACKEND.md) is the implementation reference. The Workflows, Queues, D1, R2, and Effect allocations below remain proposed extensions and must not be inferred from a recipe or connection label.
 
 A Workers API and remote MCP surface expose the same commands and queries. Effect services provide typed domain operations, validation, error handling, and replaceable provider clients; select and pin the supported Effect version during implementation. This document does not claim an Effect backend already exists.
 

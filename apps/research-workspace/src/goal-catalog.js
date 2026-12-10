@@ -1,4 +1,6 @@
 /** Reusable research goals and guardrails. Metrics are names, not executable expressions. */
+import {REPOSITORY_GOALS,REPOSITORY_CONSTRAINTS,normalizeRepositoryPlan,validateRepositoryPlan} from './repository-recipes.js';
+import {normalizeSearchPolicy,validateSearchPolicy} from './search-policy.js';
 export const GOAL_PRESETS = [
   {id:'task-quality',label:'Improve task quality',metric:'task_quality',unit:'points',direction:'maximize',target:90,description:'Correct, useful answers measured against a pinned task rubric.',category:'Quality'},
   {id:'input-tokens',label:'Use less context',metric:'input_tokens',unit:'tokens',direction:'minimize',target:12000,description:'Reduce input tokens while retaining the evidence an agent needs.',category:'Efficiency'},
@@ -8,6 +10,7 @@ export const GOAL_PRESETS = [
   {id:'defect-detection',label:'Catch more defects',metric:'defect_detection',unit:'points',direction:'maximize',target:98,description:'Detect seeded defects, including cross-package failures.',category:'Verification'},
   {id:'handoff-quality',label:'Improve agent handoffs',metric:'handoff_quality',unit:'points',direction:'maximize',target:92,description:'Preserve decisions, constraints, and unresolved work.',category:'Collaboration'},
   {id:'validation-loss',label:'Lower validation loss',metric:'val_bpb',unit:'bits/byte',direction:'minimize',target:1.0,description:'Optimize held-out validation bits per byte in a training run.',category:'Training'},
+  ...REPOSITORY_GOALS,
 ];
 
 export const CONSTRAINT_PRESETS = [
@@ -18,6 +21,7 @@ export const CONSTRAINT_PRESETS = [
   {id:'permissions',label:'Preserve access boundaries',metric:'permissions_preserved',operator:'==',value:true,unit:'',severity:'hard',valueType:'boolean',description:'The candidate must respect the caller’s existing permissions.'},
   {id:'frozen-harness',label:'Keep the evaluation harness fixed',metric:'harness_immutable',operator:'==',value:true,unit:'',severity:'hard',valueType:'boolean',description:'Dataset, scorer, and harness versions remain pinned.'},
   {id:'mutation-scope',label:'Restrict files the search may change',metric:'mutation_scope',operator:'within',value:'src/prompts/**, src/retrieval/**',unit:'glob patterns',severity:'hard',valueType:'text',description:'Limit candidate edits to an explicit set of paths.'},
+  ...REPOSITORY_CONSTRAINTS,
 ];
 
 export const SELECTION_STRATEGIES = [
@@ -53,19 +57,20 @@ export function createDefaultGoalContract(campaign = null) {
   const preferred=c.id==='verify'?'defect-detection':c.id==='handoff'?'handoff-quality':c.id==='triage'?'cost':'task-quality';
   const primary=GOAL_PRESETS.find(item=>item.id===preferred)||GOAL_PRESETS[0];
   const defaults={
-    name:c.name||'',description:c.description||c.goal||'',project:c.project||'No project',scope:c.scope||'Prompts · retrieval',systemLinks:c.systemLinks??existing?.systemLinks,
+    name:c.name||'',description:c.description||c.goal||'',project:c.project||'No project',scope:c.scope||'Prompts · retrieval',systemLinks:c.systemLinks??existing?.systemLinks,search:c.search??existing?.search,repository:c.repository??existing?.repository,
     objectives:[asObjective(primary,'primary')],
     constraints:CONSTRAINT_PRESETS.filter(item=>['critical-regressions','permissions','frozen-harness'].includes(item.id)).map(asConstraint),
     selectionStrategy:'single',
     stop:{maxIterations:c.maxTrials??null,budgetUsd:c.budget??25,maxMinutes:null,plateauTrials:null,stopOnTarget:false},
     swarm:{mode:'solo',agents:1,maxInFlight:1,strategy:'hill-climb'},
   };
-  return normalizeGoalContract({...defaults,...existing,name:c.name||existing?.name||defaults.name,description:c.description||existing?.description||defaults.description,project:c.project||existing?.project||defaults.project,scope:c.scope||existing?.scope||defaults.scope,systemLinks:c.systemLinks??existing?.systemLinks,stop:{...defaults.stop,...existing?.stop},swarm:{...defaults.swarm,...existing?.swarm}});
+  return normalizeGoalContract({...defaults,...existing,name:c.name||existing?.name||defaults.name,description:c.description||existing?.description||defaults.description,project:c.project||existing?.project||defaults.project,scope:c.scope||existing?.scope||defaults.scope,systemLinks:c.systemLinks??existing?.systemLinks,search:c.search??existing?.search,repository:c.repository??existing?.repository,stop:{...defaults.stop,...existing?.stop},swarm:{...defaults.swarm,...existing?.swarm}});
 }
 
 /** Produces the contract consumed by the campaign runtime and evidence manifest. */
 export function normalizeGoalContract(raw) {
   const systemLinks=normalizeSystemLinks(raw.systemLinks);
+  const search=normalizeSearchPolicy(raw.search),repository=normalizeRepositoryPlan(raw.repository);
   const objectives=rankGoalObjectives(orderGoalObjectives(raw.objectives||[])).map((item,index)=>({
     id:text(item.id)||`goal-${index+1}`,label:text(item.label),metric:text(item.metric),unit:text(item.unit),
     direction:item.direction==='minimize'?'minimize':'maximize',target:optionalNumber(item.target),priority:item.priority,rank:item.rank,
@@ -80,7 +85,7 @@ export function normalizeGoalContract(raw) {
   });
   const mode=['solo','parallel','islands'].includes(raw.swarm?.mode)?raw.swarm.mode:'solo';
   return {
-    name:text(raw.name),description:text(raw.description),project:systemLinks.kanbanger?systemLinkLabel('kanbanger',systemLinks.kanbanger):text(raw.project)||'No project',scope:text(raw.scope),systemLinks,objectives,constraints,
+    name:text(raw.name),description:text(raw.description),project:systemLinks.kanbanger?systemLinkLabel('kanbanger',systemLinks.kanbanger):text(raw.project)||'No project',scope:text(raw.scope),systemLinks,objectives,constraints,...(search?{search}:{}),...(repository?{repository}:{}),
     selectionStrategy:SELECTION_STRATEGIES.some(item=>item.id===raw.selectionStrategy)?raw.selectionStrategy:'single',
     stop:{maxIterations:optionalNumber(raw.stop?.maxIterations),budgetUsd:Number(raw.stop?.budgetUsd??25),maxMinutes:optionalNumber(raw.stop?.maxMinutes),plateauTrials:optionalNumber(raw.stop?.plateauTrials),stopOnTarget:!!raw.stop?.stopOnTarget},
     swarm:{mode,agents:mode==='solo'?1:Number(raw.swarm?.agents??4),maxInFlight:mode==='solo'?1:Number(raw.swarm?.maxInFlight??4),strategy:['hill-climb','evolutionary','diverse-islands'].includes(raw.swarm?.strategy)?raw.swarm.strategy:'hill-climb'},
@@ -88,7 +93,7 @@ export function normalizeGoalContract(raw) {
 }
 
 export function validateGoalContract(contract) {
-  const errors=[...validateSystemLinks(contract.systemLinks)];
+  const errors=[...validateSystemLinks(contract.systemLinks),...validateSearchPolicy(contract.search),...validateRepositoryPlan(contract.repository)];
   const add=(section,message)=>errors.push({section,message});
   if(!contract.name)add('goals','Give the campaign a name.');
   if(!contract.description)add('goals','Describe the behavior you want to improve.');

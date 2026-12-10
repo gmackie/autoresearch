@@ -4,6 +4,8 @@ A standalone Kumo interface and Cloudflare runtime for **ranked goals → bounde
 
 The workspace supports both clearly labeled synthetic examples and **actual deterministic retrieval experiments**. Workspace, campaign, trial and handoff state is durable. External runner/model and delivery adapters are implemented, but require compatible service bindings and credentials; their absence never becomes a fabricated success.
 
+It also supports **twelve frontend, backend, full-stack and custom repository experiment recipes**, with durable plans and JSON exports. Six search methods execute against the owned retrieval evaluator. Repository code execution requires a separate compatible evaluator; it remains explicitly unavailable rather than borrowing retrieval scores.
+
 ## Start here
 
 - [Implementation status](docs/IMPLEMENTATION-STATUS.md) maps the P0–P7 plan to current code and remaining deployment/scale gates.
@@ -11,16 +13,36 @@ The workspace supports both clearly labeled synthetic examples and **actual dete
 - [Operations runbook](docs/OPERATIONS.md) covers migrations, rollback, credentials, recovery, retention and measured limits.
 - [Evaluator compatibility](docs/EVALUATOR-COMPATIBILITY.md) explains the immutable scoring module and old-to-new runtime upgrade check.
 - [KanBanger, Source, and Runway](docs/SYSTEM-LINKS.md) documents saved provider references, scientific pinning, exact handoffs, and the remaining live-connection rollout.
+- [Repository recipes and search methods](docs/REPOSITORY-PARADIGMS.md) covers the twelve presets, six implemented methods, measurement semantics, and the concrete repository-runner rollout plan.
 - [Scientific contracts](docs/SCIENTIFIC-CONTRACTS.md), [runners](docs/RUNNERS.md), and [delivery](docs/DELIVERY.md) document executable interfaces and evidence.
 - [Production checklist](docs/PRODUCTION-CHECKLIST.md) and [closeout record](docs/CLOSEOUT.md) separate repeatable checks from release observations.
 
 ## Product experience
 
-Dashboard, Experiments and Reviews form the main navigation. A selected experiment shares Monitor, Results and Candidates. The editor groups Goals, Guardrails, Limits and Agents and saves from any tab. Advanced details expand on demand. Project, code & deployment links a KanBanger project, an immutable Source revision, and a Runway plan or deployment. References survive drafts, evidence, and agent handoffs; live catalogs remain explicitly unconnected.
+Dashboard, Experiments and Reviews form the main navigation. A selected experiment shares Monitor, Results and Candidates. The editor groups Goals, Guardrails, Limits and Search and saves from any tab. Advanced details expand on demand. Project, code & deployment links a KanBanger project, an immutable Source revision, and a Runway plan or deployment. References survive drafts, evidence, and agent handoffs; live catalogs remain explicitly unconnected.
 
 Primary, secondary, tertiary and quaternary goals are visible and reorderable; additional goals are supported up to sixteen. Ordered priorities compare exact values in order, so a lower goal decides only after higher goals tie. Primary-only and Pareto modes remain distinct. Optional targets do not imply weights or tolerances. [Ranked goal semantics](docs/RANKED-GOALS.md) explain selection and versioning.
 
 The iteration cap is optional and stays `null` when unset. Budget, duration, plateau, target attainment and manual stopping remain independent. Service capacity is separately bounded. `Start` admits within limits, `Pause` drains existing work, `Run one trial` admits one bounded attempt, and `Stop` fences active work. Single-trial cancellation leaves other search lanes running.
+
+## Repository recipes and search
+
+Choose a recipe for frontend page speed, bundles, accessibility or visual consistency; backend API latency, throughput, database efficiency or resource use; full-stack critical journeys or performance; test reliability; or a custom experiment. Recipes supply ordered objectives, required checks, mutation scope, and an evaluation plan. Editable command suggestions cover JavaScript/TypeScript, Python, Go, Rust, and custom stacks. They are stored as exact argv arrays and never executed by the Site or Durable Objects.
+
+Repository plans save to shared drafts and download as versioned specifications with `executionStatus: not-executed`. Readiness lists Source pins, harness/environment/workload digests, required Runway preview references, and the missing compatible evaluator. Selecting the explicitly labeled simulation mode is separate from planning or measured execution.
+
+Search method, winner selection, and agent concurrency are independent controls:
+
+| Search method | Implemented behavior |
+| --- | --- |
+| Greedy hill climb | One bounded mutation from the eligible incumbent |
+| Best of N | Alternatives from one frozen parent; selection waits for the group |
+| Coordinate sweep | Exhaust allowed alternatives of one parameter before advancing |
+| Random search | Reproducible independent samples from the bounded space |
+| Random restart | Restart a plateaued lane while preserving the global best |
+| Beam search | Retain and expand a bounded archive of distinct eligible parents |
+
+Each trial created under an explicit search policy pins its parent, operator, method, and seed. Cohorts survive restarts; pending comparisons cannot reach holdout or review. Real stop boundaries resolve only admitted evidence and record truncated groups. The old evaluator capsule and missing-policy contracts retain their original identity. Evolutionary, Bayesian, and annealing optimizers are not claimed by these methods.
 
 ## Real measurements
 
@@ -70,6 +92,8 @@ React, Vite, Tailwind and `@cloudflare/kumo` build the UI. The Site Worker embed
 | --- | --- |
 | `src/system-links.js`, `src/SystemLinks.jsx` | Typed provider references, validation, pinned identities and concise setup |
 | `src/GoalEditor.jsx`, `src/goal-catalog.js` | Ranked goals, guardrails, limits and agent setup |
+| `src/repository-recipes.js`, `src/RepositoryPlan.jsx` | Repository recipes, exact command plans, readiness and exports |
+| `src/search-policy.js`, `scripts/check-search-policy.mjs` | Six versioned search methods, mutation operators and invariant checks |
 | `src/scientific-contract.js`, `backend/scientific.js` | Canonical scientific identity, installed scorers, bounded imports and actual evaluation |
 | `src/research-engine.js` | Admission, selection, cancellation, reconciliation and stop rules |
 | `backend/runner.js` | Persistable assignments, owned runner, authenticated service adapter and bounded model proposal |

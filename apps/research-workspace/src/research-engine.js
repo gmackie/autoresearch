@@ -1,5 +1,6 @@
 import {createDefaultGoalContract,normalizeGoalContract,validateGoalContract,orderGoalObjectives,goalPriorityLabel} from './goal-catalog.js';
 import {systemLinksDigestInput} from './system-links.js';
+import {normalizeSearchPolicy,SEARCH_STEP_SCHEMA,SEARCH_COORDINATES,coordinateAlternatives,searchNeighbors,searchSeedIndex} from './search-policy.js';
 import {evaluationContractFor,cases,criticalCase} from './model.js';
 
 export const ENGINE_VERSION='research-runtime-v3';
@@ -76,7 +77,7 @@ export function createResearchCampaign(raw,{id=`campaign-${crypto.randomUUID().s
 }
 export function addResearchCampaign(state,campaign,now=Date.now()){const next=clone(state),added=clone(campaign);next.campaigns.push(added);next.agents||=[];next.agents.push(...fleetFor(added));appendEvent(next,added,'campaign.created','Campaign created',added.description,null,now);return next;}
 function appendEvent(state,campaign,type,text,detail,trial,now){campaign.sequence=(campaign.sequence||0)+1;const e={id:`${campaign.id}:event:${campaign.sequence}`,eventId:`${campaign.id}:${campaign.sequence}`,sequence:campaign.sequence,campaign:campaign.id,trial:trial?.id||null,type,text,detail,time:'Just now',at:now,actor:trial?.agentId||'Campaign coordinator',objectId:trial?`trial:${trial.id}`:`campaign:${campaign.id}`,mode:measurementMode(campaign)};state.events=[e,...(state.events||[])].slice(0,80);state.eventLog=[...(state.eventLog||[]),e].slice(-400);campaign.lastEventAt=now;return e;}
-function sortedTrials(state,c){return state.trials.filter(t=>t.campaign===c.id&&isCompletedTrial(t)&&t.eligible===true&&t.decision!=='rejected');}
+function sortedTrials(state,c){return state.trials.filter(t=>t.campaign===c.id&&isCompletedTrial(t)&&t.eligible===true&&t.decision!=='rejected'&&!t.selectionPending);}
 function orderedObjectives(c){return c.objectives?.length?orderGoalObjectives(c.objectives):[primaryObjective(c)];}
 function rankingObjectives(c){return c.selectionStrategy==='lexicographic'?orderedObjectives(c):[primaryObjective(c)];}
 const measured=(trial,goals)=>goals.every(goal=>Number.isFinite(metricValue(trial,goal.metric)));
@@ -84,7 +85,7 @@ const equalObjectives=(a,b,goals)=>measured(a,goals)&&measured(b,goals)&&goals.e
 export function dominates(a,b,objectives){let strict=false;for(const goal of objectives){const av=metricValue(a,goal.metric),bv=metricValue(b,goal.metric);if(!Number.isFinite(av)||!Number.isFinite(bv))return false;const delta=goal.direction==='minimize'?bv-av:av-bv;if(delta<0)return false;if(delta>0)strict=true;}return strict;}
 function compare(a,b,goals){if(!measured(a,goals)||!measured(b,goals))return null;for(const goal of goals){const av=metricValue(a,goal.metric),bv=metricValue(b,goal.metric);const d=goal.direction==='minimize'?bv-av:av-bv;if(d!==0)return d;}return 0;}
 export function bestCandidate(c,candidates){
- candidates=candidates.filter(t=>isCompletedTrial(t)&&t.eligible===true&&t.decision!=='rejected'&&(!c.id||!t.campaign||t.campaign===c.id));
+ candidates=candidates.filter(t=>isCompletedTrial(t)&&t.eligible===true&&t.decision!=='rejected'&&!t.selectionPending&&(!c.id||!t.campaign||t.campaign===c.id));
  const goals=rankingObjectives(c),baseline={metrics:c.baselineMetrics};
  if(c.selectionStrategy==='pareto'){
    const complete=candidates.filter(t=>measured(t,c.objectives));
@@ -93,6 +94,104 @@ export function bestCandidate(c,candidates){
  }
  const ranked=candidates.filter(t=>measured(t,goals)).sort((a,b)=>compare(b,a,goals));
  return ranked.find(t=>compare(t,baseline,goals)>0)||null;
+}
+
+const searchBaseline=c=>({id:'baseline',seq:0,phase:'completed',eligible:true,metrics:c.baselineMetrics,candidate:c.baselineArtifact});
+function searchParentOrder(c,a,b){
+ if(c.selectionStrategy==='pareto'){if(dominates(a,b,c.objectives))return-1;if(dominates(b,a,c.objectives))return 1;}
+ return -(compare(a,b,c.selectionStrategy==='pareto'?orderedObjectives(c):rankingObjectives(c))||0)||(a.seq||0)-(b.seq||0)||a.id.localeCompare(b.id);
+}
+function searchParentConfiguration(c,state,parentId){return state.trials.find(t=>t.campaign===c.id&&t.id===parentId)?.candidate?.configuration||c.baselineArtifact?.configuration||{topK:1,titleWeight:0,removeStopWords:false,expandSynonyms:false,minScore:0,lengthPenalty:0};}
+function remainingSearchSlots(state,c,amount){
+ const count=state.trials.filter(t=>t.campaign===c.id).length;
+ const trials=c.stop.maxIterations==null?Infinity:Math.max(0,c.stop.maxIterations-count);
+ const budget=amount===0?Infinity:Math.max(0,Math.floor((c.stop.budgetUsd-c.spent-activeReservations(c)+EPSILON)/amount));
+ return Math.min(trials,budget);
+}
+/** Reconstructible from durable admissions; no process-local optimizer state. */
+function planSearchStep(state,c,agent,seq,defaultParent,amount,maxStoredTrials=Infinity){
+ const policy=normalizeSearchPolicy(c.search);if(!policy)return{parent:defaultParent,step:null};
+ const scope=c.swarm.mode==='islands'?agent.islandId:'shared';
+ const history=state.trials.filter(t=>t.campaign===c.id&&t.search?.method===policy.method&&t.search.scope===scope).sort((a,b)=>a.seq-b.seq);
+ let parent=defaultParent;
+ const step={schema:SEARCH_STEP_SCHEMA,method:policy.method,sequence:seq,seed:policy.seed,parentTrialId:parent,scope,operator:{kind:'neighbor',index:searchSeedIndex(policy.seed,seq,1000000)}};
+ if(['best-of-n','coordinate'].includes(policy.method)){
+   const last=history.at(-1),members=last?history.filter(t=>t.search.cohortId===last.search.cohortId):[];
+   const open=members.length&&members.length<last.search.cohortSize&&!members[0].searchResolution;
+   if(members.some(isActiveTrial)&&!open)return{reason:'Search cohort is still running'};
+   if(open){
+     parent=last.search.parentTrialId;Object.assign(step,{parentTrialId:parent,cohortId:last.search.cohortId,cohortIndex:members.length,cohortSize:last.search.cohortSize});
+     if(policy.method==='coordinate')step.coordinate=last.search.coordinate;
+   }else{
+     const cohortNumber=new Set(history.map(t=>t.search.cohortId)).size;
+     const coordinate=SEARCH_COORDINATES[cohortNumber%SEARCH_COORDINATES.length];
+     const requested=policy.method==='coordinate'?coordinateAlternatives(searchParentConfiguration(c,state,parent),coordinate).length:policy.batchSize;
+     Object.assign(step,{cohortId:`${c.id}:cohort:${seq}`,cohortIndex:0,cohortSize:Math.max(1,Math.min(requested,remainingSearchSlots(state,c,amount),maxStoredTrials-state.trials.filter(t=>t.campaign===c.id).length))});
+     if(policy.method==='coordinate')step.coordinate=coordinate;
+   }
+   const configuration=searchParentConfiguration(c,state,parent);
+   if(policy.method==='coordinate')step.operator={kind:'coordinate',key:step.coordinate,value:coordinateAlternatives(configuration,step.coordinate)[step.cohortIndex]};
+   else step.operator={kind:'neighbor',index:searchSeedIndex(policy.seed,Number(step.cohortId.split(':').at(-1)),searchNeighbors(configuration).length)+step.cohortIndex};
+ }else if(policy.method==='random-search'){
+   parent='baseline';step.parentTrialId=parent;step.operator={kind:'sample'};
+ }else if(policy.method==='random-restart'){
+   const laneHistory=history.filter(t=>t.agentId===agent.id),last=laneHistory.at(-1);
+   const trajectory=last?laneHistory.filter(t=>t.search.trajectoryId===last.search.trajectoryId):[];
+   let local=searchBaseline(c),stale=0;
+   for(const record of trajectory){
+     if(!TERMINAL_PHASES.includes(record.phase))continue;
+     const canParent=record.phase==='completed'&&record.eligible===true&&record.decision!=='rejected'&&measured(record,c.selectionStrategy==='pareto'?c.objectives:rankingObjectives(c));
+     if(canParent&&(record.search.restarted||searchParentOrder(c,record,local)<0)){local=record;stale=0;}else stale++;
+   }
+   const restart=!!last&&stale>=policy.restartAfter;
+   parent=restart?'baseline':local.id;
+   Object.assign(step,{parentTrialId:parent,trajectoryId:restart||!last?`${agent.id}:trajectory:${seq}`:last.search.trajectoryId,trajectoryStep:restart?0:trajectory.length,restarted:restart});
+   if(restart)step.operator={kind:'sample'};
+ }else if(policy.method==='beam'){
+   const candidates=[searchBaseline(c),...sortedTrials(state,c).filter(t=>scope==='shared'||t.islandId===scope)].filter(t=>measured(t,c.selectionStrategy==='pareto'?c.objectives:rankingObjectives(c))).sort((a,b)=>searchParentOrder(c,a,b));
+   const seen=new Set(),pool=[];
+   for(const candidate of candidates){const config=candidate.candidate?.configuration,key=config?JSON.stringify(Object.keys(config).sort().map(k=>[k,config[k]])):candidate.id;if(seen.has(key))continue;seen.add(key);pool.push(candidate);if(pool.length>=policy.beamWidth)break;}
+   if(!pool.length)pool.push(searchBaseline(c));
+   const rank=history.length%pool.length;parent=pool[rank].id;
+   Object.assign(step,{parentTrialId:parent,beamParentRank:rank,beamParents:pool.map(t=>t.id)});
+ }
+ return{parent,step};
+}
+
+/** A frozen cohort has one selection boundary, regardless of completion order. */
+function resolveSearchCohorts(state,c,now,{force=false,boundaryReason=null}={}){
+ if(!['best-of-n','coordinate'].includes(c.search?.method))return false;
+ const records=state.trials.filter(t=>t.campaign===c.id&&t.search?.cohortId),ids=[...new Set(records.filter(t=>t.selectionPending).map(t=>t.search.cohortId))];
+ let changed=false;
+ for(const id of ids){
+   const members=records.filter(t=>t.search.cohortId===id).sort((a,b)=>a.seq-b.seq),active=members.some(isActiveTrial);
+   const amount=isMeasuredCampaign(c)?(c.runner?.kind==='benchmark'?0:Number(c.runner?.reservationUsd)):.78;
+   const noCapacity=!state.trials.some(t=>t.campaign===c.id&&isActiveTrial(t))&&remainingSearchSlots(state,c,amount)<1;
+   const deadline=c.stop.maxMinutes!=null&&Number.isFinite(c.execution?.startedAt)&&now-c.execution.startedAt>=c.stop.maxMinutes*60000;
+   if(active||(!force&&!deadline&&!noCapacity&&members.length<members[0].search.cohortSize))continue;
+   const prior=sortedTrials(state,c).filter(t=>!members.some(row=>row.id===t.id)),baseline=searchBaseline(c),incumbent=bestCandidate(c,prior)||baseline;
+   const eligible=members.filter(t=>isCompletedTrial(t)&&t.eligible===true&&t.decision!=='rejected'&&measured(t,c.selectionStrategy==='pareto'?c.objectives:rankingObjectives(c)));
+   const winners=c.selectionStrategy==='pareto'?eligible.filter(t=>![baseline,...prior,...eligible.filter(row=>row.id!==t.id&&(row.seq<t.seq||!equalObjectives(row,t,c.objectives)))].some(other=>dominates(other,t,c.objectives)||equalObjectives(other,t,c.objectives))):[...eligible].sort((a,b)=>searchParentOrder(c,a,b)).filter((t,index)=>index===0&&compare(t,incumbent,rankingObjectives(c))>0);
+   for(const t of members){
+     t.selectionPending=false;const kept=winners.some(w=>w.id===t.id);
+     t.decision=t.phase==='failed'?'failed':kept?'kept':'discarded';
+     t.searchResolution={cohortId:id,admitted:members.length,requested:t.search.cohortSize,truncated:members.length<t.search.cohortSize,winnerIds:winners.map(w=>w.id),resolvedAt:now,...(boundaryReason?{boundaryReason}:{})};
+     const winner=winners[0],reference=winner&&winner.id!==t.id?winner:incumbent;
+     t.selectionDecision={...explainObjectiveComparison(c,t,reference),decision:t.decision,cohortId:id};
+     t.selectionDecision.reason=`Group of ${members.length} ${c.search.method==='coordinate'?'coordinate alternatives':'alternatives'} completed. ${t.selectionDecision.reason}`;
+     appendEvent(state,c,`trial.${t.decision}`,`Candidate #${t.seq} ${t.decision}`,t.selectionDecision.reason,t,now);
+   }
+   c.noImprovementTrials=winners.length?0:(c.noImprovementTrials||0)+members.length;changed=true;
+ }
+ return changed;
+}
+
+/** Finalize admitted evidence when a trusted coordinator reaches a real stop. */
+export function finalizeSearchBoundary(input,campaignId,now=Date.now(),reason=null){
+ if(typeof reason!=='string'||!reason.trim()||input.trials.some(t=>t.campaign===campaignId&&isActiveTrial(t))||!input.trials.some(t=>t.campaign===campaignId&&t.selectionPending))return input;
+ const state=clone(input),campaign=state.campaigns.find(c=>c.id===campaignId);if(!campaign)return input;
+ if(!resolveSearchCohorts(state,campaign,now,{force:true,boundaryReason:reason}))return input;
+ recomputeCampaign(state,campaign);return state;
 }
 
 /** Explain the recorded objective vector without inventing weights or tolerances. */
@@ -139,7 +238,7 @@ export function stopReason(state,campaign,now=Date.now()){
 }
 export function setCampaignExecution(input,id,action,now=Date.now()){
  const state=clone(input),c=state.campaigns.find(x=>x.id===id);if(!c)throw new Error('Campaign not found');
- if(action==='start'){if(c.execution.enabled)return input;const reason=stopReason(state,c,now);if(reason){c.execution.enabled=false;c.execution.stopReason=reason;c.status=state.trials.some(t=>t.campaign===id&&isActiveTrial(t))?'paused':'completed';appendEvent(state,c,'campaign.limited','Search stopped',reason,null,now);return state;}c.execution.enabled=true;c.execution.startedAt ??= now;c.execution.pausedAt=null;c.execution.stopReason=null;c.status='running';appendEvent(state,c,'campaign.started','Hill climb started',`${c.swarm.agents} ${c.swarm.agents===1?'agent':'agents'} · ${c.swarm.maxInFlight} concurrent trials`,null,now);}
+ if(action==='start'){if(c.execution.enabled)return input;const reason=stopReason(state,c,now);if(reason){if(!state.trials.some(t=>t.campaign===id&&isActiveTrial(t))){resolveSearchCohorts(state,c,now,{force:true,boundaryReason:reason});recomputeCampaign(state,c);}c.execution.enabled=false;c.execution.stopReason=reason;c.status=state.trials.some(t=>t.campaign===id&&isActiveTrial(t))?'paused':'completed';appendEvent(state,c,'campaign.limited','Search stopped',reason,null,now);return state;}c.execution.enabled=true;c.execution.startedAt ??= now;c.execution.pausedAt=null;c.execution.stopReason=null;c.status='running';appendEvent(state,c,'campaign.started','Hill climb started',`${c.swarm.agents} ${c.swarm.agents===1?'agent':'agents'} · ${c.swarm.maxInFlight} concurrent trials`,null,now);}
  else if(action==='pause'){if(!c.execution.enabled&&c.status==='paused')return input;c.execution.enabled=false;c.execution.pausedAt=now;c.status='paused';appendEvent(state,c,'campaign.paused','New admissions paused','In-flight trials can finish; evidence is retained',null,now);}
  else if(action==='stop'){
    if(c.execution.stopReason==='Stopped manually'&&!state.trials.some(t=>t.campaign===id&&isActiveTrial(t)))return input;
@@ -147,6 +246,7 @@ export function setCampaignExecution(input,id,action,now=Date.now()){
    for(const t of state.trials.filter(t=>t.campaign===id&&isActiveTrial(t))){
      const reservation=c.reservations[t.id],knownCost=Number.isFinite(t.cost)&&t.cost>=0?Math.min(t.cost,reservation?.amount??0):0;
      t.phase='cancelled';t.status='cancelled';t.decision='discarded';t.finishedAt=now;t.percent=100;t.eligible=false;t.cost=knownCost;
+     if(t.search?.cohortId)t.selectionPending=true;
      if(has(t.metrics,'cost_usd'))t.metrics.cost_usd=knownCost;
      c.spent=round(c.spent+knownCost,4);
      const unsettled=isMeasuredCampaign(c)&&c.runner?.kind!=='benchmark';
@@ -154,19 +254,22 @@ export function setCampaignExecution(input,id,action,now=Date.now()){
      if(isMeasuredCampaign(c)){t.usageSettlement={...(t.usageSettlement||{}),status:unsettled?'unknown':'reconciled',chargedUsd:knownCost,final:!unsettled,reservedUsd:unsettled?reservation?.amount||0:0,scope:'external-runner-charges',platformCompute:'unpriced'};if(unsettled&&has(t.metrics,'cost_usd'))delete t.metrics.cost_usd;}
      put(c.settled,t.id,true);
    }
-   c.reservedUsd=activeReservations(c);state.agents=(state.agents||[]).map(a=>a.campaign===id?{...a,status:'idle',trialId:null,leaseEpoch:c.execution.epoch}:a);recomputeCampaign(state,c);appendEvent(state,c,'campaign.stopped','Hill climb stopped',isMeasuredCampaign(c)?'Active leases fenced; unresolved runner charges remain reserved':'Reservations released and active lease epoch fenced',null,now);
+   c.reservedUsd=activeReservations(c);state.agents=(state.agents||[]).map(a=>a.campaign===id?{...a,status:'idle',trialId:null,leaseEpoch:c.execution.epoch}:a);resolveSearchCohorts(state,c,now,{force:true,boundaryReason:'Stopped manually'});recomputeCampaign(state,c);appendEvent(state,c,'campaign.stopped','Hill climb stopped',isMeasuredCampaign(c)?'Active leases fenced; unresolved runner charges remain reserved':'Reservations released and active lease epoch fenced',null,now);
  }else throw new Error('Unknown campaign command');
  return state;
 }
 
-export function admitTrial(input,campaignId,{now=Date.now(),requestId=crypto.randomUUID(),forceStep=false}={}){
+export function admitTrial(input,campaignId,{now=Date.now(),requestId=crypto.randomUUID(),forceStep=false,maxStoredTrials=Infinity}={}){
  const existing=input.campaigns.find(x=>x.id===campaignId);if(!existing)return{state:input,trial:null,reason:'Campaign not found'};
+ const stopped=reason=>({state:finalizeSearchBoundary(input,campaignId,now,reason),trial:null,reason});
  if(typeof requestId!=='string'||!requestId.trim()||requestId.length>256)return{state:input,trial:null,reason:'A valid admission request ID is required'};
  if(has(existing.requestIds,requestId)){const trial=input.trials.find(t=>t.campaign===campaignId&&t.id===existing.requestIds[requestId])||null;return{state:input,trial,reason:trial?null:'Admission record is missing its trial'};}
+ if(maxStoredTrials!==Infinity&&(!Number.isSafeInteger(maxStoredTrials)||maxStoredTrials<1))return{state:input,trial:null,reason:'Invalid stored trial capacity'};
+ if(input.trials.filter(t=>t.campaign===campaignId).length>=maxStoredTrials)return stopped('Stored trial capacity reached');
  if(!existing.execution?.enabled&&!forceStep)return{state:input,trial:null,reason:'Campaign admissions are paused'};
- const reason=stopReason(input,existing,now);if(reason)return{state:input,trial:null,reason};
+ const reason=stopReason(input,existing,now);if(reason)return stopped(reason);
  const active=input.trials.filter(t=>t.campaign===campaignId&&isActiveTrial(t));if(active.length>=existing.swarm.maxInFlight)return{state:input,trial:null,reason:'Concurrency limit reached'};
- const amount=isMeasuredCampaign(existing)?(existing.runner?.kind==='benchmark'?0:Number(existing.runner?.reservationUsd)):.78;if(!Number.isFinite(amount)||amount<0||(existing.runner?.kind==='service'&&amount<=0))return{state:input,trial:null,reason:'A bounded runner reservation is required'};if(round(existing.spent+activeReservations(existing)+amount)>existing.stop.budgetUsd)return{state:input,trial:null,reason:'Remaining budget is below the trial reservation'};
+ const amount=isMeasuredCampaign(existing)?(existing.runner?.kind==='benchmark'?0:Number(existing.runner?.reservationUsd)):.78;if(!Number.isFinite(amount)||amount<0||(existing.runner?.kind==='service'&&amount<=0))return{state:input,trial:null,reason:'A bounded runner reservation is required'};if(round(existing.spent+activeReservations(existing)+amount)>existing.stop.budgetUsd)return stopped('Remaining budget is below the trial reservation');
  const state=clone(input),c=state.campaigns.find(x=>x.id===campaignId);state.agents||=[];if(!state.agents.some(a=>a.campaign===campaignId))state.agents.push(...fleetFor(c));const agent=state.agents.find(a=>a.campaign===campaignId&&!active.some(t=>t.agentId===a.id));if(!agent)return{state:input,trial:null,reason:'All agents are occupied'};
  const seq=Math.max(0,...state.trials.filter(t=>t.campaign===campaignId&&Number.isFinite(t.seq)).map(t=>t.seq))+1,id=`${campaignId}-try-${String(seq).padStart(4,'0')}`;
  const islandCandidates=sortedTrials(state,c).filter(t=>c.swarm.mode!=='islands'||t.islandId===agent.islandId);
@@ -174,10 +277,12 @@ export function admitTrial(input,campaignId,{now=Date.now(),requestId=crypto.ran
  const migrationInterval=Number(c.runner?.migrationInterval??5),laneCompleted=state.trials.filter(t=>t.campaign===c.id&&t.islandId===agent.islandId&&isCompletedTrial(t)).length;
  const migrate=isMeasuredCampaign(c)&&c.swarm.mode==='islands'&&Number.isSafeInteger(migrationInterval)&&migrationInterval>0&&laneCompleted>0&&laneCompleted%migrationInterval===0;
  const migrationParent=migrate?bestCandidate(c,sortedTrials(state,c).filter(t=>t.islandId!==agent.islandId)):null;
- const parent=migrationParent?.id||(c.selectionStrategy==='pareto'?frontier[(seq-1)%Math.max(1,frontier.length)]:bestCandidate(c,islandCandidates))?.id||(c.swarm.mode==='islands'?'baseline':c.bestTrialId)||'baseline';
+ const defaultParent=migrationParent?.id||(c.selectionStrategy==='pareto'?frontier[(seq-1)%Math.max(1,frontier.length)]:bestCandidate(c,islandCandidates))?.id||(c.swarm.mode==='islands'?'baseline':c.bestTrialId)||'baseline';
+ const planned=planSearchStep(state,c,agent,seq,defaultParent,amount,maxStoredTrials);if(planned.reason)return{state:input,trial:null,reason:planned.reason};const parent=planned.parent;
  const labels=['Preserve constraints with less context','Refine the ranking policy','Test a simpler routing rule','Explore a diverse candidate','Tighten tool selection','Retain dependency boundaries'];
  const trial={id,seq,label:labels[(seq-1)%labels.length],score:null,metrics:{},decision:'running',eligible:false,campaign:campaignId,cost:null,latency:null,tokens:null,revision:`${isMeasuredCampaign(c)?'candidate':'demo'}-${seedHash(id).toString(16)}`,parent,holdout:'pending',critical:null,regressions:null,created:'Just now',rationale:`${agent.name} explores ${primaryObjective(c).label.toLowerCase()} under the pinned contract.`,changes:['A controlled change to the allowed optimization surface.','Evaluation definitions and access boundaries stay pinned.'],phase:'proposing',status:'proposing',percent:5,startedAt:now,finishedAt:null,agentId:agent.id,islandId:agent.islandId,leaseEpoch:c.execution.epoch||1,leaseExpiresAt:now+90000,reservedCost:amount,requestId,mode:measurementMode(c),doId:`trial:${id}`};
- if(isMeasuredCampaign(c)){trial.parentCandidate=clone(state.trials.find(t=>t.id===parent)?.candidate||c.baselineArtifact||null);trial.runnerKind=c.runner.kind;trial.usageSettlement={status:'reserved',chargedUsd:null,reservedUsd:amount,scope:'external-runner-charges',platformCompute:'unpriced'};trial.changedPaths=['retrieval.config.json'];if(migrationParent)trial.migration={policy:'best-eligible',sourceIsland:migrationParent.islandId,targetIsland:agent.islandId,parentTrialId:migrationParent.id,afterCompleted:laneCompleted};}
+ if(planned.step)trial.search=planned.step;
+ if(isMeasuredCampaign(c)){trial.parentCandidate=clone(state.trials.find(t=>t.id===parent)?.candidate||c.baselineArtifact||null);trial.runnerKind=c.runner.kind;trial.usageSettlement={status:'reserved',chargedUsd:null,reservedUsd:amount,scope:'external-runner-charges',platformCompute:'unpriced'};trial.changedPaths=['retrieval.config.json'];if(migrationParent&&parent===migrationParent.id)trial.migration={policy:'best-eligible',sourceIsland:migrationParent.islandId,targetIsland:agent.islandId,parentTrialId:migrationParent.id,afterCompleted:laneCompleted};}
  c.requestIds||={};c.reservations||={};put(c.requestIds,requestId,id);put(c.reservations,id,{amount,status:'reserved',epoch:trial.leaseEpoch});c.reservedUsd=activeReservations(c);c.inFlight=active.length+1;c.phase=0;c.execution.startedAt ??= now;c.execution.stopReason=null;c.status=c.execution.enabled?'running':'paused';agent.status='proposing';agent.trialId=id;agent.leaseEpoch=trial.leaseEpoch;agent.heartbeat=now;state.trials.push(trial);appendEvent(state,c,'trial.admitted',`Trial #${seq} admitted`,`${agent.name} · $${amount.toFixed(2)} reserved · ${agent.islandId}`,trial,now);
  return{state,trial,reason:null};
 }
@@ -250,6 +355,7 @@ export function settleTrial(input,incoming,now=Date.now()){
  const t={...old,...clone(incoming)};
  // Progress/result callbacks can update evidence, not ownership or reservations.
  for(const key of ['id','campaign','seq','agentId','islandId','leaseEpoch','leaseExpiresAt','requestId','reservedCost','startedAt','doId','parent'])t[key]=old[key];
+ for(const key of ['search','parentCandidate','selectionPending','searchResolution']){if(Object.hasOwn(old,key))t[key]=clone(old[key]);else delete t[key];}
  // Keep runner ordering in the runner's clock domain. Receipt timestamps must
  // not make a later source update appear stale after network/coordinator delay.
  t.status=t.phase;t.finishedAt=terminal?now:null;t.heartbeat=Number.isFinite(incoming.heartbeat)?incoming.heartbeat:now;t.receivedAt=now;
@@ -266,16 +372,20 @@ export function settleTrial(input,incoming,now=Date.now()){
    const keep=t.eligible&&(c.selectionStrategy==='pareto'
      ? measured(t,c.objectives)&&!paretoBlocker
      : compare(t,incumbent,rankingObjectives(c))>0);
-   t.decision=t.phase==='completed'?(keep?'kept':'discarded'):t.phase==='failed'?'failed':'discarded';
+   const cohort=!!t.search?.cohortId;
+   t.decision=cohort?'pending':t.phase==='completed'?(keep?'kept':'discarded'):t.phase==='failed'?'failed':'discarded';
+   if(cohort)t.selectionPending=true;
    t.selectionDecision={...explainObjectiveComparison(c,t,paretoBlocker||incumbent),decision:t.decision};
-   if(c.selectionStrategy==='pareto'&&keep)t.selectionDecision.reason=`Retained on the non-dominated frontier. ${t.selectionDecision.reason}`;
+   if(cohort){t.selectionDecision.outcome='pending';t.selectionDecision.reason='Evaluation recorded; selection waits for the frozen-parent group to finish.';}
+   else if(c.selectionStrategy==='pareto'&&keep)t.selectionDecision.reason=`Retained on the non-dominated frontier. ${t.selectionDecision.reason}`;
    const unresolved=isMeasuredCampaign(c)&&!['reconciled','not-applicable'].includes(t.usageSettlement?.status);
    c.reservations[t.id].status=unresolved?'unsettled':'settled';c.reservations[t.id].actualCost=t.cost;
    if(unresolved){c.reservations[t.id].amount=Math.max(0,c.reservations[t.id].amount-t.cost);t.usageSettlement={...(t.usageSettlement||{}),status:'unknown',chargedUsd:t.cost,final:false,reservedUsd:c.reservations[t.id].amount,scope:'external-runner-charges',platformCompute:'unpriced'};delete t.metrics.cost_usd;}
    c.spent=round(c.spent+t.cost,4);c.reservedUsd=activeReservations(c);c.settled||={};put(c.settled,t.id,true);
-   recomputeCampaign(state,c);c.noImprovementTrials=keep?0:(c.noImprovementTrials||0)+1;c.phase=4;
+   if(!cohort)c.noImprovementTrials=keep?0:(c.noImprovementTrials||0)+1;
+   resolveSearchCohorts(state,c,now);recomputeCampaign(state,c);c.phase=4;
    if(agent){agent.status='idle';agent.trialId=null;agent.completed=(agent.completed||0)+1;}
-   appendEvent(state,c,`trial.${t.decision}`,`Candidate #${t.seq} ${t.decision}`,t.selectionDecision.reason,t,now);
+   if(!cohort||t.selectionPending)appendEvent(state,c,`trial.${t.decision}`,`Candidate #${t.seq} ${t.decision}`,t.selectionDecision.reason,t,now);
    const stop=c.execution.stopReason||stopReason(state,c,now);
    if(stop){const newlyStopped=c.execution.stopReason!==stop;c.execution.enabled=false;c.execution.stopReason=stop;c.status=c.inFlight?'paused':'completed';if(newlyStopped)appendEvent(state,c,'campaign.limited','Search stopped',stop,null,now);}
  }else{t.eligible=false;t.decision='running';delete t.selectionDecision;c.phase={proposing:0,running:1,scoring:2}[t.phase]??3;}
@@ -284,17 +394,17 @@ export function settleTrial(input,incoming,now=Date.now()){
 export function tickResearchState(input,now=Date.now()){
  let state=input;for(const t of input.trials.filter(isActiveTrial)){const c=state.campaigns.find(c=>c.id===t.campaign);state=settleTrial(state,advanceTrialRecord(t,c,now),now);}
  for(const initial of state.campaigns.filter(c=>c.execution.enabled)){
-   for(let n=0;n<initial.swarm.maxInFlight;n++){const admitted=admitTrial(state,initial.id,{now,requestId:`${initial.id}:tick:${now}:${n}`});state=admitted.state;if(!admitted.trial){if(admitted.reason!=='Concurrency limit reached'&&admitted.reason!=='All agents are occupied'){const c=state.campaigns.find(c=>c.id===initial.id);if(!state.trials.some(t=>t.campaign===c.id&&isActiveTrial(t))){state=clone(state);const target=state.campaigns.find(c=>c.id===initial.id);target.execution.enabled=false;target.execution.stopReason=admitted.reason;target.status='completed';appendEvent(state,target,'campaign.limited','Search stopped',admitted.reason,null,now);}}break;}}
+   for(let n=0;n<initial.swarm.maxInFlight;n++){const admitted=admitTrial(state,initial.id,{now,requestId:`${initial.id}:tick:${now}:${n}`});state=admitted.state;if(!admitted.trial){if(admitted.reason!=='Concurrency limit reached'&&admitted.reason!=='All agents are occupied'){const c=state.campaigns.find(c=>c.id===initial.id);if(!state.trials.some(t=>t.campaign===c.id&&isActiveTrial(t))){state=clone(finalizeSearchBoundary(state,c.id,now,admitted.reason));const target=state.campaigns.find(c=>c.id===initial.id);target.execution.enabled=false;target.execution.stopReason=admitted.reason;target.status='completed';appendEvent(state,target,'campaign.limited','Search stopped',admitted.reason,null,now);}}break;}}
  }
  return state;
 }
 
 export function applyContractChange(input,id,raw,now=Date.now()){
  const c=input.campaigns.find(c=>c.id===id);if(!c)throw new Error('Campaign not found');
- const contract=normalizeGoalContract({...raw,systemLinks:raw.systemLinks===undefined?c.systemLinks:raw.systemLinks}),issues=validateGoalContract(contract);if(issues.length)throw new Error(issues.map(x=>x.message).join(' '));
+ const contract=normalizeGoalContract({...raw,systemLinks:raw.systemLinks===undefined?c.systemLinks:raw.systemLinks,search:raw.search===undefined?c.search:raw.search,repository:raw.repository===undefined?c.repository:raw.repository}),issues=validateGoalContract(contract);if(issues.length)throw new Error(issues.map(x=>x.message).join(' '));
  const pins={...pinnedFields(c),...pinnedFields(raw)};
  const previousContract=normalizeGoalContract(c);
- const scientific=JSON.stringify([previousContract.objectives,previousContract.constraints,previousContract.selectionStrategy,previousContract.scope,systemLinksDigestInput(previousContract.systemLinks),pinnedFields(c)])!==JSON.stringify([contract.objectives,contract.constraints,contract.selectionStrategy,contract.scope,systemLinksDigestInput(contract.systemLinks),pins])||(raw.contractId!=null&&raw.contractId!==c.contractId);
+ const scientific=JSON.stringify([previousContract.objectives,previousContract.constraints,previousContract.selectionStrategy,previousContract.scope,systemLinksDigestInput(previousContract.systemLinks),previousContract.search,previousContract.repository,pinnedFields(c)])!==JSON.stringify([contract.objectives,contract.constraints,contract.selectionStrategy,contract.scope,systemLinksDigestInput(contract.systemLinks),contract.search,contract.repository,pins])||(raw.contractId!=null&&raw.contractId!==c.contractId);
  if(scientific&&(input.trials.some(t=>t.campaign===id)||c.scientificContract)){
    const version=(c.contractVersion||1)+1,baseId=`${id}-v${version}-${now}`;
    let forkId=baseId,suffix=1;while(input.campaigns.some(item=>item.id===forkId))forkId=`${baseId}-${suffix++}`;
@@ -310,11 +420,13 @@ export function applyContractChange(input,id,raw,now=Date.now()){
  }
  const next=clone(input),target=next.campaigns.find(c=>c.id===id);
  if(next.trials.some(t=>t.campaign===id&&isActiveTrial(t)))throw new Error('Pause admissions and let active trials finish before changing the contract.');
+ if(next.trials.some(t=>t.campaign===id&&t.selectionPending)&&(contract.swarm.mode!==c.swarm.mode||contract.swarm.agents!==c.swarm.agents))throw new Error('Finish the pending search group or Stop the experiment before changing its agent mode or agent count. Concurrent-trial limits can still change.');
  Object.assign(target,contract,pins,{optimization:contract,maxTrials:contract.stop.maxIterations,budget:contract.stop.budgetUsd,metric:primaryObjective(contract).label});
+ for(const key of ['search','repository'])if(!Object.hasOwn(contract,key))delete target[key];
  for(const goal of contract.objectives)if(!isMeasuredCampaign(target)&&!Number.isFinite(target.baselineMetrics?.[goal.metric]))target.baselineMetrics={...target.baselineMetrics,[goal.metric]:goal.target!=null?(goal.direction==='minimize'?goal.target*1.4:goal.target*.7):1};
  if(scientific){target.contractVersion=(c.contractVersion||1)+1;target.parentContractId=c.contractId;target.contractId=raw.contractId||`demo-${id}-contract-v${target.contractVersion}`;target.noImprovementTrials=0;}
  const previousAgents=next.agents||[];next.agents=[...previousAgents.filter(a=>a.campaign!==id),...fleetFor(target).map(agent=>({...agent,completed:previousAgents.find(a=>a.id===agent.id)?.completed||0,leaseEpoch:target.execution.epoch}))];
- recomputeCampaign(next,target);const reason=stopReason(next,target,now);if(reason){target.execution.enabled=false;target.execution.stopReason=reason;target.status='completed';}
+ recomputeCampaign(next,target);const reason=stopReason(next,target,now);if(reason){resolveSearchCohorts(next,target,now,{force:true,boundaryReason:reason});recomputeCampaign(next,target);target.execution.enabled=false;target.execution.stopReason=reason;target.status='completed';}
  appendEvent(next,target,'campaign.configured','Campaign settings updated','Goals, stop rules, and swarm limits are inspectable',null,now);return{state:next,campaign:target,forked:false};
 }
 

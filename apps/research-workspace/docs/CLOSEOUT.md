@@ -12,7 +12,17 @@ Measured trials contain actual observations, independent baseline comparison, pa
 
 The browser now has a workspace-wide feed, shared drafts/reviews/notes, explicit workspace switching, executable dataset selection, measured evidence views, evidence exports, and persistent command retries. The outbox saves an exact command and its key before sending; blocked storage fails before a side effect. Full candidate evidence survives later compact projections. Unavailable shared state is not substituted with fabricated measured results.
 
-The private Site exposes nineteen MCP tools plus research resources, durable trial tasks and SSE subscriptions. Commands use the same backend policy as the UI. Source, Verify, open-approval and Runway handoffs are implemented as authenticated, capability-checked adapters with exact evidence authorization and a durable delivery outbox. Unconfigured receivers remain blocked.
+The private Site exposes twenty MCP tools plus research resources, durable trial tasks and SSE subscriptions. Commands use the same backend policy as the UI. Source, Verify, open-approval and Runway handoffs are implemented as authenticated, capability-checked adapters with exact evidence authorization and a durable delivery outbox. Unconfigured receivers remain blocked.
+
+## Repository recipes and search-method release
+
+Twelve repository recipes now cover frontend speed, bundle size, accessibility and visuals; backend latency, throughput, queries and resources; full-stack journeys and performance; test reliability; and custom work. Recipes load ordered goals and required checks, optional limits, bounded file scope, command suggestions, and evaluation pins. Plans persist in shared drafts and export a versioned specification explicitly marked `not-executed`. JavaScript/TypeScript, Python, Go, Rust and custom templates are editable suggestions, not discovered repository capabilities.
+
+Six search methods execute against the owned retrieval evaluator: greedy, best-of-N, coordinate sweep, random search, random restart, and beam. Policy and admitted operator digests bind contracts, assignments, receipts and checkpoints. New UI forms choose an explicit method; old absent-policy experiments preserve their prior scientific identity. Selection priorities and agent concurrency remain separate controls.
+
+Best-of-N and coordinate groups retain a frozen parent and wait before selection. Partial groups survive SQLite restarts and resolve admitted evidence at actual stop boundaries, with truncation recorded. Pending groups cannot release holdout, enter review, or hand off evidence. Topology changes wait until a group completes or explicitly stops. Random-restart lanes preserve global evidence while exploring a separate trajectory; beam search retains distinct eligible configurations.
+
+Repository code evaluation is not installed. The UI, HTTP API and MCP all report `runner-required`; a plan cannot quietly become a retrieval experiment or simulation. A simulation requires its explicit mode. [REPOSITORY-PARADIGMS.md](REPOSITORY-PARADIGMS.md) contains the exact product contracts, primary measurement references, and R1–R6 implementation plan for actual repository evaluators and their acceptance tests.
 
 ## KanBanger, Source, and Runway release
 
@@ -24,23 +34,25 @@ New Runway preview handoffs use a separate receiver binding. Existing Flightdeck
 
 | Surface | Observed evidence |
 | --- | --- |
-| Build | Production Vite build and bundled Site Worker; four embedded assets |
+| Build | Production Vite build, bundled Site Worker, and separate backend modules |
 | Selection engine | 27 scenarios, including four-goal ordering, guardrails, budgets, optional iteration cap and stale-result fencing |
 | Scientific contracts | 19 scenarios with hand-computed measurements, deterministic reruns, tamper rejection, sealed splits and paired cluster analysis |
 | Real runners | 18 scenarios, including actual evaluation, pinned edit forks, authenticated adapters, ancestry, cancellation and unknown/late usage |
 | Delivery | Nine focused scenarios; actual workerd restart test observed one external-fixture submission and one status reconciliation after a lost acknowledgement |
 | Browser command state | 16 focused scenarios for durable retries, storage failures, scope binding and monotonic workspace projections |
 | Runtime client | 10 focused transport/reconnect scenarios |
-| MCP | 15 protocol scenarios; tools, resources, per-request capabilities, tasks, cancellation, SSE and authorization |
-| Proxy and UI | 34 rendered states (11 existing routes and 23 production states); verified identity forwarding, fixed upstream, origin checks and redirect rejection |
-| Workerd integration | Nine suites: backend harness, alarms/replay/restart, Site bridge, ranked runtime, shared workspace/private datasets, linked context and lineage, delivery recovery, bounded contention, and exact runtime upgrade |
+| MCP | 16 protocol scenarios; tools, recipe/method catalog, resources, per-request capabilities, tasks, cancellation, SSE and authorization |
+| Proxy and UI | 71 rendered states including every recipe/method, incomplete editing, plan/download/simulation states and pending-group actions; verified identity forwarding, fixed upstream, origin checks and redirect rejection |
+| Repository plans | 12 contract checks; nine grouped actual-workerd checks for all recipe drafts, aliases, exact argv/pins, rejected execution, authorized catalog, MCP and process recovery |
+| Search methods | 18 focused scenarios including real owned evaluation for all six methods, deterministic proposals, frozen-parent groups, restarts, beam deduplication, final limits and topology guards; eleven grouped actual-workerd persistence/feed/recovery checks |
+| Workerd integration | Eleven suites: backend harness, alarms/replay/restart, Site bridge, ranked runtime, shared workspace/private datasets, linked context and lineage, repository plans, search policy recovery, delivery recovery, bounded contention, and exact runtime upgrade |
 | Evaluator compatibility | Capsule extraction reproducibility; nine grouped upgrade checks preserve original contract, development/held-out evidence and receipts under minified/unminified new builds |
 | Bounded recovery workload | Six isolated workspaces, twelve campaigns, twenty-four measured trials, two lanes per campaign, six workspace streams and a complete process restart |
 | Provider references | Eleven focused scenarios plus actual-workerd parent/child lineage, persistence, live feed, MCP, identity-drift and workspace-isolation checks |
-| Hosted runtime read | Authenticated MCP capabilities read succeeded after upload and reported the new provider-reference and separate Runway target capabilities |
-| Interactive UI this release | Unverified: the managed preview URL routed to an unrelated application; no actions were taken there. Earlier desktop/mobile observations belong to the previous release. |
+| Hosted runtime read | Record the release's authenticated capabilities result and module-byte verification in DEPLOYMENT.md |
+| Interactive UI this release | Unverified: the managed preview could not start because the single preview daemon was already locked. The previously misrouted surface was not reopened or changed. |
 
-Integration suites disable external network requests. Their configured local workerd compatibility date is 2026-11-25; the deployed Worker targets 2026-12-06. Local recovery and bounded load results are not production SLOs or a disaster-recovery certification. The current browser preview was misrouted, so interactive behavior is not claimed by this release. Renderer checks do not substitute for authenticated hosted interaction. Hosted access and deployment identities are tracked in the private deployment record and release response.
+Integration suites disable external network requests. Their configured local workerd compatibility date is 2026-11-25; the deployed Worker targets 2026-12-06. Local recovery and bounded load results are not production SLOs or a disaster-recovery certification. Interactive behavior is not claimed by this release because managed preview was unavailable. Renderer checks do not substitute for authenticated hosted interaction. Hosted access and deployment identities are tracked in the private deployment record and release response.
 
 ## Operating boundary
 

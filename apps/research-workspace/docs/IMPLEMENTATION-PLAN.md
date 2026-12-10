@@ -4,6 +4,12 @@
 
 The December 10 extension uses **KanBanger projects, Source repositories, and Runway deployments**. The implemented reference/contract/handoff foundation and the remaining authenticated catalog, repository resolution, deployment observation, and receiver rollout are specified with acceptance gates in [SYSTEM-LINKS.md](SYSTEM-LINKS.md). That document distinguishes current code from live integrations still requiring provider access.
 
+## Repository paradigm extension
+
+Frontend, backend, full-stack, and custom recipes now define ranked measurement goals, checks, mutation scope, command suggestions, and evaluator/workload/environment pins. The setup can be saved as a durable plan and exported; no repository-code evaluator is installed. Six implemented search methods run on the existing owned retrieval domain: greedy, best of N, coordinate sweep, random search, random restart, and a bounded continuous beam archive.
+
+[REPOSITORY-PARADIGMS.md](REPOSITORY-PARADIGMS.md) is the detailed R1–R6 execution plan: resolve authorized KanBanger/Source/Runway inputs; add distinct repository scientific/candidate schemas; implement an isolated code runner; install independent metric adapters; connect search and live evidence; validate and hand off an exact candidate through Runway. Each stage has failure and acceptance criteria. Recipe settings alone do not close those execution gates.
+
 
 Status: implementation roadmap updated December 10, 2026. The bounded measured workspace, shared authorization, runner and delivery protocols, and MCP surface are now implemented. [IMPLEMENTATION-STATUS.md](IMPLEMENTATION-STATUS.md) records the P0–P7 code and verification boundary; [DEPLOYMENT.md](DEPLOYMENT.md) separately records hosted publication. Remaining broader-scale targets below are requirements, not achieved claims.
 
@@ -16,10 +22,11 @@ The source contains a runnable measured research slice:
 | Area | Implemented in this repository | Remaining production work |
 | --- | --- | --- |
 | Goal setup | Presets/custom goals, ordered primary through quaternary and further ranks, selection modes, constraints, optional cap; installed scorer validation and immutable contracts | Additional metric families need actual evaluators and representative datasets |
+| Repository planning | Twelve recipes, versioned plan/export schemas, language command suggestions, file scope and readiness; durable drafts | Actual repository introspection, code runner, independent metric adapters, Source candidate artifacts and Runway preview execution |
 | UI | Shared live workspace, Monitor/Results/Candidates, real evidence, durable review/drafts and explicit demo/measurement modes | Record deployed interactive/device verification; large histories require pagination |
 | Coordination | WorkspaceDO, CampaignDO, TrialDO and DeliveryDO; tenant-scoped authorization, reservations, outboxes, fencing, alarms, command retry and replay | Organization quotas, artifact offload, deployment-scale SLOs and retention/recovery policy |
 | Research | Owned retrieval evaluator, pinned baselines/datasets/scorers, actual case observations, descriptive paired analysis and separately authorized holdout | Broader independent evaluators, population/sampling design and validated adaptive-inference policies |
-| Swarms | Sequential, parallel and island lanes; bounded real candidates, ancestry/seed/checkpoints and migration; model-proposer adapter | Configured independent model collaborators and equal-budget optimizer comparisons |
+| Search and swarms | Six bounded owned-retrieval search methods with frozen-parent cohorts, seeded samples/restarts and beam archive; parallel/island lanes, ancestry/seed/checkpoints and migration; model-proposer adapter | Repository-specific mutation domains, configured independent model collaborators and equal-budget optimizer comparisons |
 | Identity | Trusted Site subject, workspace membership/roles, scoped API/task/artifact/stream paths | Host-specific OAuth verification, organizational identity adapters and lifecycle operations |
 | Delivery | Exact approved-digest intent, authenticated capability protocol, durable status/reconciliation and blocked unavailable state | Configure and verify actual Source/Verify/open-approval/Runway receivers |
 | MCP | Versioned tools, resources, trial tasks, cancellation and workspace-backed subscriptions over the same API | Verify hosted OAuth and client interoperability; optional MCP Apps are not supplied |
@@ -30,9 +37,11 @@ This plan is the execution roadmap. [ARCHITECTURE.md](ARCHITECTURE.md) and [RESE
 
 ## 2. Product flows and UI contract
 
-**Define.** Create an experiment from a preset or custom goal. Put the primary outcome first; add secondary, tertiary, quaternary or further objectives when useful. Keep name, rank and direction visible. Expand scorer details, target, unit and measurement definition when needed. Guardrails, Limits and Agents are independently editable tabs, with save available whenever the full contract is valid. An optional cap must remain visibly unset when absent.
+**Define.** Create an experiment from a preset or custom goal, or choose a repository recipe to prepare a plan. Put the primary outcome first; add secondary, tertiary, quaternary or further objectives when useful. Keep name, rank and direction visible. Choose a search method separately from the ranked selection rule and worker count. Expand scorer details, target, unit and measurement definition when needed. Guardrails, Limits and Agents are independently editable tabs, with save available whenever the full contract is valid. An optional cap must remain visibly unset when absent.
 
 **Run.** Monitor owns Start/Resume, Pause, Run one trial and Stop. Start admits work automatically within limits. Pause closes admission and lets current work finish. Run one trial admits one attempt without starting an unlimited loop. Stop cancels active assignments and fences late results. Show terminal state and settlement separately when real provider billing is unresolved. Show useful state rows and phase segments rather than making people interpret animation.
+
+**Prepare a repository.** Inspect the recipe's goals and checks, verify command suggestions against the selected Source revision, declare allowed/protected files, and pin the harness, environment, and workload. Save/export remains available without an installed evaluator. A `repository-plan` definition must show why it cannot run and must be rejected by the backend if submitted as an executable campaign.
 
 **Understand.** Results leads with the selected candidate's outcome, reference, deciding goal and explanation. Summary contains ranked comparison and tradeoffs; Evidence contains paired observations, guardrails and repeatability; Trial history contains every attempted candidate. Show exact values when rounded values would conceal the deciding difference. Distinguish a recorded historical decision from a comparison reconstructed now.
 
@@ -121,13 +130,15 @@ The installed adapter supplies `capabilities`, `submit`, `status`, `cancel`, `ch
 
 The installed first harness is a deterministic owned retrieval benchmark with independent evaluation and bounded candidate configuration. A separate model-backed proposer adapter is available only through configured service binding and allowlist. A completed vertical slice must create an actual candidate artifact, execute a pinned evaluator, persist case observations, settle real usage, replay its evidence and pass a clean rerun. Keep the synthetic adapter as a clearly named demo/test mode. Do not let an unavailable production provider silently fall back to fabricated measurements.
 
+The service protocol still uses the retrieval candidate/scorer schemas and forbids arbitrary user code. The next repository slice must add a separately versioned candidate tree/patch contract and evaluator capabilities. Do not reuse a Source baseline tree digest for a modified candidate or treat a Runway deployment reference as an execution receipt. Preserve the immutable retrieval capsule and the upgrade/replay tests while introducing the new runner. [Repository runner plan](REPOSITORY-PARADIGMS.md#repository-runner-implementation-plan)
+
 Keep compilation, model calls and GPU jobs outside CampaignDO. Select Workers, isolated containers/sandboxes or external compute through adapter capabilities. Each assignment receives only its candidate inputs, scoped repository/artifact access and bounded credentials. Prevent candidate code from changing the harness, reading final holdout data or writing accepted scores. Use separate proposer and evaluator identities. Pin dependency/build inputs; record cache hits and cache-key provenance.
 
 ### Two levels of swarm
 
 Search lanes explore different candidates; collaboration agents work inside one trial. Preserve this distinction in state and UI. A search lane owns seed, parent-selection policy, hypothesis, queue and allocation. A collaborator owns role, tool policy, task, lease, checkpoint and artifacts. The campaign remains the admission/budget authority, and the evaluator remains the measurement authority.
 
-Implement sequential hill climbing first, then parallel explorers, then islands. Record the parent used at admission and the reference used at settlement: a parallel candidate may have improved its parent yet lose to a newer incumbent. Island migration should move an exact eligible candidate artifact with source/destination and policy, not copy private agent conversations indiscriminately. Deduplicate canonical artifacts; explicit reruns of identical candidates are valid measurement work and must not be mistaken for duplicate proposals.
+Sequential, parallel, and island coordination are implemented, with six explicit owned-retrieval search methods. Record the parent used at admission and the reference used at settlement: a parallel candidate may have improved its parent yet lose to a newer incumbent. Cohort methods freeze a group parent until the group resolves. Island migration should move an exact eligible candidate artifact with source/destination and policy, not copy private agent conversations indiscriminately. Deduplicate canonical artifacts; explicit reruns of identical candidates are valid measurement work and must not be mistaken for duplicate proposals.
 
 Bound messages, context retrieval, tool calls, token use and concurrent runs. Use artifact handoffs for hypotheses, findings and constraints; require provenance and preserve contradictory evidence. Add an optional AgentSessionDO only when durable per-agent state is needed. Strategy names such as evolutionary or reflective optimization require a real tested adapter; existing configuration labels are not evidence of an algorithm implementation.
 
@@ -192,6 +203,7 @@ An optional MCP App can display the same Monitor/Results summaries with authenti
 
 | System | Autoresearch consumes | Autoresearch produces and boundary |
 | --- | --- | --- |
+| KanBanger | Workspace/project identity, linked work and acceptance intent | Research status/evidence links through an authorized provider path; no invented project-to-Source-ID mapping |
 | Source | Pinned checkout/tree, allowed paths, isolated candidate workspace, dependency/artifact cache | Candidate digest, patch and lineage; no automatic merge authority |
 | Verify | Pinned evaluator/test manifest, required contracts, build/test results and artifacts | Exact candidate verification request; receives signed/versioned result, not a rewritten search score |
 | open-approval | Policy evaluation and authorized decision for exact scope | Candidate/evidence digest, requested action and constraints; automation may approve only under established policy |

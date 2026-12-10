@@ -7,7 +7,7 @@ import {
   BENCHMARK_ID, BENCHMARK_VERSION, CANDIDATE_SCHEMA, SCORER_REGISTRY,
   BASELINE_CONFIGURATION, createArtifact, createCandidateArtifact,
   createScientificContract, verifyScientificContract, createBenchmarkCampaignInput,
-  parseScientificImport,
+  parseScientificImport, ScientificContractError,
 } from '../src/scientific-contract.js';
 import {
   evaluatorEnvironment, evaluateBenchmarkCandidate as evaluateOwnedV1,
@@ -24,6 +24,7 @@ export async function importBenchmarkDataset(input) {
 }
 
 export async function createBenchmarkCampaignDefinition(raw = {}, { dataset = ownedDataset, version = 1, parentDigest = null } = {}) {
+  if (raw.repository || raw.optimization?.repository || raw.optimizationContract?.repository || ['planning','repository-plan'].includes(raw.runner?.kind)) throw new ScientificContractError('Repository plans require a repository evaluator; the owned retrieval benchmark cannot execute repository workloads.');
   const definition = createBenchmarkCampaignInput(raw);
   const manifest = await getBenchmarkDatasetManifest(dataset);
   const baselineArtifact = await createCandidateArtifact(BASELINE_CONFIGURATION);
@@ -49,8 +50,8 @@ export async function evaluateBenchmarkCandidate(input) {
   const evidence = await evaluateOwnedV1(input);
   // Historical evidence is returned byte-for-byte. New linked contracts add a
   // separately hashed context descriptor; no score or environment is rewritten.
-  return input.contract.systemLinksDigest
-    ? createArtifact(evidence.schema, { ...evidence, systemLinksDigest: input.contract.systemLinksDigest })
+  return input.contract.systemLinksDigest || input.contract.searchPolicyDigest
+    ? createArtifact(evidence.schema, { ...evidence, ...(input.contract.systemLinksDigest ? { systemLinksDigest: input.contract.systemLinksDigest } : {}), ...(input.contract.searchPolicyDigest ? { searchPolicyDigest: input.contract.searchPolicyDigest } : {}) })
     : evidence;
 }
 

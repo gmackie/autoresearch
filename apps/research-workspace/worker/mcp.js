@@ -41,6 +41,7 @@ async function callTool(name,args,params,api){
   switch(name){
     case 'research_workspace':return toolResult(await api('/workspace'));
     case 'research_capabilities':return toolResult(await api('/runtime'));
+    case 'research_get_paradigms':return toolResult(await api('/paradigms'));
     case 'research_get_experiment':return toolResult(await api(campaign));
     case 'research_get_contract':return toolResult(await api(campaign+'/contract'));
     case 'research_get_system_links':return toolResult(await api(campaign+'/links'));

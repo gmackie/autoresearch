@@ -27,6 +27,7 @@ function fixtureApi() {
     calls.push({ path, body });
     if (path === '/workspace') return { ok: true, workspace: { id: 'workspace', role: 'owner' }, state };
     if (path === '/runtime') return { ok: true, runner: 'mixed', workspace: true };
+    if (path === '/paradigms') return { ok:true, search:{methods:[{id:'greedy'},{id:'best-of-n'}]}, repositoryPlans:{status:'runner-required',supportsExecution:false}, recipes:[{id:'frontend-performance',kind:'frontend'}] };
     if (path === '/workspace/audit') return { ok: true, events: [{ id: 'audit-1' }] };
     if (path === '/workspace/commands') return { ok: true, command: body };
     if (path === '/campaigns/experiment' && body === undefined) return { ok: true, state };
@@ -79,6 +80,16 @@ test('tools reject invalid arguments before any mutation', async () => {
   const unknown = await rpc(message('tools/call', { name: 'research_workspace', arguments: { actor: 'forged' } }), fixture);
   assert.equal(unknown.error.code, -32602);
   assert.equal(fixture.calls.length, 0);
+});
+
+test('repository paradigm discovery is read-only and exposes evaluator readiness',async()=>{
+ const fixture=fixtureApi();
+ const read=await rpc(message('tools/call',{name:'research_get_paradigms',arguments:{}}),fixture);
+ assert.equal(read.result.structuredContent.repositoryPlans.supportsExecution,false);
+ assert.equal(read.result.structuredContent.recipes[0].kind,'frontend');
+ assert.deepEqual(fixture.calls,[{path:'/paradigms',body:undefined}]);
+ const forged=await rpc(message('tools/call',{name:'research_get_paradigms',arguments:{actor:'another-user'}}),fixture);
+ assert.equal(forged.error.code,-32602);assert.equal(fixture.calls.length,1);
 });
 
 test('tool reads and resources use the same authoritative API', async () => {

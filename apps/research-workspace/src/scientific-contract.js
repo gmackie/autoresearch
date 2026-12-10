@@ -3,6 +3,7 @@
  * No evaluation cases, model credentials, or executable user code belong here.
  */
 import { hasSystemLinks, normalizeSystemLinks, systemLinksDigestInput, validateSystemLinks } from './system-links.js';
+import { normalizeSearchPolicy, searchCandidateConfiguration } from './search-policy.js';
 
 export const SCIENTIFIC_SCHEMA = 'autoresearch.scientific-contract.v1';
 export const CANDIDATE_SCHEMA = 'autoresearch.retrieval-candidate.v1';
@@ -116,9 +117,14 @@ export async function createCandidateArtifact(configuration = BASELINE_CONFIGURA
   requireValue(typeof hypothesis === 'string' && hypothesis.length <= 1000, 'Candidate hypothesis is invalid.');
   return createArtifact(CANDIDATE_SCHEMA, { benchmark: BENCHMARK_ID, configuration: normalizeCandidateConfig(configuration), parentDigest, trialId, hypothesis });
 }
-export async function proposeBenchmarkCandidate({ seq = 1, iteration = seq, parent = null, lane = 0, seed = 0, trialId = null } = {}) {
+export async function proposeBenchmarkCandidate({ seq = 1, iteration = seq, parent = null, lane = 0, seed = 0, trialId = null, searchStep = null, searchPolicy = null } = {}) {
   const parentConfig = normalizeCandidateConfig(parent?.configuration || parent || BASELINE_CONFIGURATION);
   requireValue(Number.isSafeInteger(iteration) && iteration > 0, 'Candidate iteration must be positive.');
+  if (searchStep) {
+    const configuration = searchCandidateConfiguration(parentConfig, searchStep, searchPolicy);
+    const mutation = searchStep.operator.kind === 'sample' ? 'Sample the declared configuration space.' : searchStep.operator.kind === 'coordinate' ? `Test ${searchStep.operator.key} = ${searchStep.operator.value}.` : 'Test one bounded configuration change.';
+    return createCandidateArtifact(configuration, { parentDigest: parent?.digest || null, trialId, hypothesis: `${searchStep.method}: ${mutation}` });
+  }
   const laneIndex = typeof lane === 'number' ? lane : String(lane).split('').reduce((sum, char) => sum + char.charCodeAt(0), 0);
   const seedIndex = typeof seed === 'number' ? seed : String(seed).split('').reduce((sum, char) => sum + char.charCodeAt(0), 0);
   requireValue(Number.isSafeInteger(laneIndex) && Number.isSafeInteger(seedIndex), 'Candidate proposal seed is invalid.');
@@ -178,6 +184,13 @@ export function validateScientificContract(contract) {
       if (!HASH.test(contract.systemLinksDigest || '')) errors.push('A system links digest is required.');
     } catch { errors.push('Scientific system links are invalid.'); }
   }
+  if (Object.hasOwn(contract, 'search') || Object.hasOwn(contract, 'searchPolicyDigest')) {
+    try {
+      const search = normalizeSearchPolicy(contract.search);
+      if (!search || canonicalJson(search) !== canonicalJson(contract.search)) errors.push('Scientific search settings must be canonical.');
+      if (!HASH.test(contract.searchPolicyDigest || '')) errors.push('A search policy digest is required.');
+    } catch (error) { errors.push(error.message); }
+  }
   return errors;
 }
 export async function createScientificContract(raw, { dataset, baselineCandidate, environment, version = 1, parentDigest = null } = {}) {
@@ -190,6 +203,8 @@ export async function createScientificContract(raw, { dataset, baselineCandidate
   const systemLinks = systemLinksDigestInput(raw.systemLinks);
   // An absent/empty link set preserves previously recorded scientific digests.
   const linkedContext = hasSystemLinks(systemLinks) ? { systemLinks, systemLinksDigest: await hashArtifact(systemLinks) } : {};
+  const search = normalizeSearchPolicy(raw.search);
+  const searchContext = search ? { search, searchPolicyDigest: await hashArtifact(search) } : {};
   const objectives = [];
   for (const [index, goal] of raw.objectives.entries()) {
     requireValue(plain(goal) && ID.test(goal.metric || '') && typeof goal.label === 'string' && goal.label.length > 0 && goal.label.length <= 160, `Objective ${index + 1} needs a label and valid metric key.`);
@@ -217,6 +232,7 @@ export async function createScientificContract(raw, { dataset, baselineCandidate
     selectionPolicy: { id: raw.selectionStrategy || 'lexicographic', version: 1, ties: 'exact-numeric', reference: 'recorded-incumbent', hardGuardrailsFirst: true },
     dataset, baseline: baselineCandidate, environment,
     ...linkedContext,
+    ...searchContext,
     mutationScope: { kind: 'retrieval-configuration', allowedKeys: Object.keys(BASELINE_CONFIGURATION).sort(), candidateSchema: CANDIDATE_SCHEMA },
   });
   const errors = validateScientificContract(contract);
@@ -228,6 +244,7 @@ export async function verifyScientificContract(contract) {
   if (errors.length) throw new ScientificContractError('The scientific contract is invalid.', errors);
   await verifyArtifact(contract, SCIENTIFIC_SCHEMA);
   if (contract.systemLinks) requireValue(contract.systemLinksDigest === await hashArtifact(systemLinksDigestInput(contract.systemLinks)), 'System links digest does not match the pinned context.');
+  if (contract.search) requireValue(contract.searchPolicyDigest === await hashArtifact(normalizeSearchPolicy(contract.search)), 'Search policy digest does not match the pinned method.');
   await verifyArtifact(contract.baseline, CANDIDATE_SCHEMA);
   normalizeCandidateConfig(contract.baseline.configuration);
   for (const goal of contract.objectives) {

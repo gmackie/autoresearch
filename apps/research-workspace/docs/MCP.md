@@ -76,7 +76,7 @@ A legacy `initialize` handshake advertises `2025-11-25` for older clients. The c
 
 | Purpose | Tools |
 | --- | --- |
-| Workspace and execution availability | `research_workspace`, `research_capabilities`, `research_audit` |
+| Workspace and execution availability | `research_workspace`, `research_capabilities`, `research_get_paradigms`, `research_audit` |
 | Experiment definition and inspection | `research_create_experiment`, `research_get_experiment`, `research_get_contract`, `research_get_system_links` |
 | Search execution | `research_run_trial`, `research_control_search` |
 | Candidate evidence and holdout | `research_get_evidence`, `research_evaluate_holdout` |
@@ -91,6 +91,16 @@ Mutating command tools require an `idempotencyKey`. Persist that key **before** 
 Tool execution errors such as a backend authorization denial are returned as a completed tool result with `isError: true`, not as successful work. Invalid arguments are JSON-RPC error `-32602`. Unknown methods are `-32601`. Requests require JSON, are bounded to 512 KiB at the Site proxy, and accept only allowlisted backend paths.
 
 The catalog's capability and description fields do not establish that an external runner or downstream receiver has been configured. Read `research_capabilities`. The owned retrieval benchmark runs real deterministic measurements; the synthetic runner remains explicitly labeled. Reviews, approval records and handoff requests do not authorize a merge or production deployment. See [RUNNERS.md](RUNNERS.md), [SCIENTIFIC-CONTRACTS.md](SCIENTIFIC-CONTRACTS.md) and [DELIVERY.md](DELIVERY.md) for those boundaries.
+
+## Repository recipes and search policies
+
+`research_get_paradigms` is a read-only authorized catalog of twelve repository recipes, six implemented search methods, command-template choices, and explicit evaluator readiness. It uses `GET /api/paradigms`, also available through the authenticated Site proxy at `/api/research/paradigms`. The catalog is shared product configuration; it does not resolve private repository contents or provider catalogs.
+
+Save repository definitions with `research_save_draft`, using `definition.repository.schema: "autoresearch.repository-plan.v1"` and `runner.kind: "repository-plan"`. Commands are exact argv arrays, never executed by this endpoint. The workspace normalizes the top-level, `optimization`, and `optimizationContract` forms and rejects unknown nested fields. Incomplete pins and semantically unfinished plans can remain drafts.
+
+Optional `definition.search` uses `autoresearch.search-policy.v1` with `greedy`, `best-of-n`, `coordinate`, `random-search`, `random-restart`, or `beam`. Measured retrieval contracts pin its digest and trial assignments pin the actual search operator and admitted parent. A missing search field retains legacy behavior. A repository plan cannot be created as a measured retrieval campaign; arbitrary repo execution is unavailable. Simulation requires an explicit synthetic runner.
+
+Completed best-of-N or coordinate trials may have `selectionPending: true`. Their measurements can be inspected, but holdout, review, and handoff operations reject them until the group resolves. Finishing the group or explicitly stopping the search resolves admitted evidence; a truncated comparison records its size and stop reason. The detailed recipes, schemas, and execution rollout are in [REPOSITORY-PARADIGMS.md](REPOSITORY-PARADIGMS.md).
 
 ## Linked project, code, and deployment
 

@@ -6,12 +6,14 @@ export { DeliveryDO } from './delivery-do.js';
 import { createBenchmarkCampaignDefinition, evaluateBenchmarkCandidate, benchmarkCapabilities } from './scientific.js';
 import { DELIVERY_TARGETS, deliveryConfiguration } from './delivery.js';
 import { systemLinkCapabilities } from './system-links.js';
+import {repositoryCapabilities,REPOSITORY_RECIPES,REPOSITORY_STACKS,REPOSITORY_KINDS} from '../src/repository-recipes.js';
+import {SEARCH_METHODS,SEARCH_POLICY_SCHEMA} from '../src/search-policy.js';
 import { normalizeSystemLinks, systemLinksDigestInput, hasSystemLinks } from '../src/system-links.js';
 import { hashArtifact, verifyArtifact, SCIENTIFIC_SCHEMA } from '../src/scientific-contract.js';
 import { resolveRunner, prepareRunnerAssignment, runBenchmarkTrial, submitRunner, pollRunner, cancelRunner, reconcileRunnerUsage } from './runner.js';
 import {
   upgradeResearchState, createResearchCampaign, admitTrial, advanceTrialRecord,
-  settleTrial, setCampaignExecution, applyContractChange, isMeasuredCampaign, reconcileTrialUsage, cancelResearchTrial, explainObjectiveComparison, ENGINE_VERSION,
+  settleTrial, setCampaignExecution, applyContractChange, isMeasuredCampaign, reconcileTrialUsage, cancelResearchTrial, explainObjectiveComparison, finalizeSearchBoundary, ENGINE_VERSION,
 } from '../src/research-engine.js';
 
 // Workspace, search and per-trial coordination are durable. Runner mode is
@@ -130,10 +132,11 @@ export default {
       if (url.pathname === '/api/runtime' && request.method === 'GET') {
         const service=typeof env.RESEARCH_RUNNER?.fetch==='function'&&typeof env.RESEARCH_RUNNER_TOKEN==='string'&&env.RESEARCH_RUNNER_TOKEN.length>=32;
         const proposer=typeof env.RESEARCH_PROPOSER?.fetch==='function'&&typeof env.RESEARCH_PROPOSER_TOKEN==='string'&&env.RESEARCH_PROPOSER_TOKEN.length>=32;
-        const capabilities={runners:[{kind:'synthetic',configured:true},{kind:'benchmark',id:'owned-retrieval-v1',configured:true},{kind:'service',configured:service}],proposer:{configured:proposer,models:String(env.RESEARCH_PROPOSER_MODELS||'').split(',').map(x=>x.trim()).filter(Boolean)},delivery:Object.fromEntries(Object.keys(DELIVERY_TARGETS).map(target=>[target,deliveryConfiguration(target,env)])),systemLinks:systemLinkCapabilities(),datasets:{executable:true,customRunner:'benchmark',sealedSplits:true}};
+        const capabilities={runners:[{kind:'synthetic',configured:true},{kind:'benchmark',id:'owned-retrieval-v1',configured:true},{kind:'service',configured:service}],proposer:{configured:proposer,models:String(env.RESEARCH_PROPOSER_MODELS||'').split(',').map(x=>x.trim()).filter(Boolean)},delivery:Object.fromEntries(Object.keys(DELIVERY_TARGETS).map(target=>[target,deliveryConfiguration(target,env)])),systemLinks:systemLinkCapabilities(),datasets:{executable:true,customRunner:'benchmark',sealedSplits:true},search:{schema:SEARCH_POLICY_SCHEMA,methods:SEARCH_METHODS,executableRunners:['benchmark'],legacyDefaultsPreserved:true},repositoryPlans:repositoryCapabilities()};
         return json(result({ workspaceId:identity.workspaceId,actor:identity.actor,role:identity.role,capabilities,runtime:{...RUNTIME,availableRunners:capabilities.runners.filter(r=>r.configured).map(r=>r.kind)} }));
       }
       if (url.pathname === '/api/benchmarks' && request.method === 'GET') return json(result({benchmarks:[await benchmarkCapabilities()]}));
+      if (url.pathname === '/api/paradigms' && request.method === 'GET') return json(result({search:{schema:SEARCH_POLICY_SCHEMA,methods:SEARCH_METHODS},repositoryPlans:repositoryCapabilities(),recipes:REPOSITORY_RECIPES,repositoryKinds:REPOSITORY_KINDS,commandTemplates:REPOSITORY_STACKS}));
       const workspaceRoute = /^\/api\/workspace(?:\/(commands|stream|audit))?$/.exec(url.pathname);
       if (workspaceRoute) {
         const operation = workspaceRoute[1] || 'snapshot';
@@ -382,7 +385,7 @@ export class CampaignDO extends StoredObject {
   enqueueTrial(trial, campaign, kind = 'initialize') {
     // Pin only the evaluator contract and admission-time incumbent. Coordinator
     // reservation maps/frontiers must not grow every cross-object message.
-    const runnerCampaign = Object.fromEntries(['id', 'name', 'scope', 'objectives', 'constraints', 'selectionStrategy', 'baseline', 'baselineMetrics', 'bestPrimary', 'bestMetrics', 'swarm', 'execution', 'runner', 'scientificContract', 'scientificContractDigest', 'baselineArtifact', 'bestCandidateArtifact', 'systemLinks'].map(key => [key, campaign[key]]));
+    const runnerCampaign = Object.fromEntries(['id', 'name', 'scope', 'objectives', 'constraints', 'selectionStrategy', 'search', 'repository', 'baseline', 'baselineMetrics', 'bestPrimary', 'bestMetrics', 'swarm', 'execution', 'runner', 'scientificContract', 'scientificContractDigest', 'baselineArtifact', 'bestCandidateArtifact', 'systemLinks'].map(key => [key, campaign[key]]));
     this.enqueue(`${kind}:${trial.id}:${campaign.execution.epoch}`, { kind, campaign: runnerCampaign, trial, epoch: campaign.execution.epoch, workspaceId: this.read('state')?.workspaceId || null, ...(kind==='initialize'&&this.read('dataset')?{dataset:this.read('dataset')}: {}) });
   }
   pump(input, now) {
@@ -399,12 +402,13 @@ export class CampaignDO extends StoredObject {
       let admitted;
       if (!reason) {
         const serial = (this.read('admissionSerial') || 0) + 1;
-        admitted = admitTrial(state, campaign.id, { now, requestId: `runtime:${campaign.execution.epoch}:${serial}` });
+        admitted = admitTrial(state, campaign.id, { now, requestId: `runtime:${campaign.execution.epoch}:${serial}`,maxStoredTrials:capacityFor(campaign) });
         reason = admitted.reason;
+        state = admitted.state;
         if (admitted.trial) { this.write('admissionSerial', serial); state = admitted.state; campaign = state.campaigns[0]; this.enqueueTrial(admitted.trial, campaign); continue; }
       }
       if (reason && !['Concurrency limit reached', 'All agents are occupied'].includes(reason) && !state.trials.some(t => ACTIVE.has(t.phase))) {
-        state = structuredClone(state);
+        state = structuredClone(finalizeSearchBoundary(state,campaign.id,now,reason));
         campaign = state.campaigns[0];
         campaign.execution.enabled = false;
         campaign.execution.stopReason = reason;
@@ -465,6 +469,8 @@ export class CampaignDO extends StoredObject {
           }
           lineage = { parentCampaignId: parentId, parentContractId: parent.scientificContract?.digest || parent.contractId, contractVersion: parentVersion + 1 };
         }
+        const hasRepositoryPlan=[body.campaign,body.campaign?.optimization,body.campaign?.optimizationContract].some(value=>value?.repository!=null);
+        if(body.campaign?.runner?.kind==='repository-plan'||hasRepositoryPlan&&body.campaign?.runner?.kind!=='synthetic')fail(422,'Repository plans require a compatible code evaluator, which is not installed. Save this definition as a draft; only an explicit synthetic mode may simulate a repository plan.');
         let dataset;
         if(body.campaign?.datasetId) {
           if(body.campaign.runner?.kind!=='benchmark')fail(422,'Workspace datasets currently execute with the owned benchmark runner.');
@@ -518,7 +524,7 @@ export class CampaignDO extends StoredObject {
       const prior=this.sql.exec('SELECT body FROM commands WHERE key = ?',body.idempotencyKey).toArray()[0];
       if(prior) {const record=JSON.parse(prior.body);if(record.requestHash!==requestHash)fail(409,'This idempotency key was already used for a different command.');return {...this.snapshot(),command:{...record,replayed:true}};}
       const state=this.load(),campaign=state?.campaigns[0],trial=state?.trials.find(t=>t.id===body.trialId);
-      if(!trial||trial.phase!=='completed'||!trial.eligible||!trial.candidate)fail(409,'Select an eligible completed measured candidate.');
+      if(!trial||trial.phase!=='completed'||!trial.eligible||!trial.candidate||trial.selectionPending)fail(409,'Select an eligible completed measured candidate after its comparison group has resolved.');
       if(campaign.runner?.kind!=='benchmark')fail(422,'Sealed evaluation is available for the owned benchmark.');
       if(campaign.execution.enabled||state.trials.some(t=>ACTIVE.has(t.phase)))fail(409,'Pause the search and let active trials finish before releasing holdout evidence.');
       if(campaign.holdoutTrialId&&campaign.holdoutTrialId!==trial.id)fail(409,'This campaign already released its holdout for another candidate.');
@@ -540,9 +546,9 @@ export class CampaignDO extends StoredObject {
       if(['start','step'].includes(body.action))try{resolveRunner(original.campaigns[0],this.env);}catch(error){fail(422,error.message);}
       if (body.action === 'configure') {
         if (original.trials.some(trial => ACTIVE.has(trial.phase))) fail(409, 'Pause admissions and let active trials finish before changing the contract.');
-        const checked = validateCampaignInput({ id, campaign: {...body.contract,systemLinks:body.contract?.systemLinks===undefined?original.campaigns[0].systemLinks:body.contract.systemLinks} }, now).campaigns[0];
+        const checked = validateCampaignInput({ id, campaign: {...body.contract,systemLinks:body.contract?.systemLinks===undefined?original.campaigns[0].systemLinks:body.contract.systemLinks,search:body.contract?.search===undefined?original.campaigns[0].search:body.contract.search,repository:body.contract?.repository===undefined?original.campaigns[0].repository:body.contract.repository} }, now).campaigns[0];
         if(isMeasuredCampaign(original.campaigns[0])) {
-          const before=original.campaigns[0],identity=c=>JSON.stringify([c.scope,c.objectives,c.constraints,c.selectionStrategy,systemLinksDigestInput(c.systemLinks)]);
+          const before=original.campaigns[0],identity=c=>JSON.stringify([c.scope,c.objectives,c.constraints,c.selectionStrategy,c.search||null,c.repository||null,systemLinksDigestInput(c.systemLinks)]);
           if(identity(before)!==identity(checked)||body.contract.scientificContractDigest&&body.contract.scientificContractDigest!==before.scientificContract?.digest||body.contract.runner&&JSON.stringify(body.contract.runner)!==JSON.stringify(before.runner)||body.contract.datasetId!==undefined&&body.contract.datasetId!==before.datasetId)fail(409,'Create a new experiment to change a measured scientific contract. Limits and agent concurrency may be updated independently.');
         }
         const configured = applyContractChange(original, id, checked.optimization, now);
@@ -564,9 +570,9 @@ export class CampaignDO extends StoredObject {
         state=cancelResearchTrial(original,id,trial.id,now);
         if(state!==original){this.sql.exec('DELETE FROM outbox WHERE id = ?',`initialize:${trial.id}:${trial.leaseEpoch}`);this.enqueueTrial(state.trials.find(t=>t.id===trial.id),state.campaigns[0],'cancel');}
       } else if (body.action === 'step') {
-        if (state.trials.length >= capacityFor(state.campaigns[0])) reason = `Service capacity reached (${capacityFor(state.campaigns[0])} stored trials).`;
+        if (state.trials.length >= capacityFor(state.campaigns[0])) {reason = `Service capacity reached (${capacityFor(state.campaigns[0])} stored trials).`;state=finalizeSearchBoundary(state,id,now,reason);}
         else {
-          const admission = admitTrial(state, id, { now, requestId: `command:${body.idempotencyKey}`, forceStep: true });
+          const admission = admitTrial(state, id, { now, requestId: `command:${body.idempotencyKey}`, forceStep: true,maxStoredTrials:capacityFor(state.campaigns[0]) });
           state = admission.state; reason = admission.reason;
           if (admission.trial) { admittedTrialId=admission.trial.id; this.enqueueTrial(admission.trial, state.campaigns[0]); }
         }
