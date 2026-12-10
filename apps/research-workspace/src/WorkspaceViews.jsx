@@ -22,12 +22,12 @@ function ExperimentRow({campaign:c,onOpen}){
 }
 function ExperimentTable({campaigns,onOpen,empty}){return <div className="experiment-table"><div className="experiment-table-head" aria-hidden="true"><span>Experiment</span><span>Best result</span><span>Trials</span><span>Spend</span><span>Status</span></div>{campaigns.length?campaigns.map(c=><ExperimentRow key={c.id} campaign={c} onOpen={onOpen}/>):<div className="workspace-empty"><Flask size={28}/><h3>No experiments found</h3><p>{empty||'Create an experiment to start exploring.'}</p></div>}</div>}
 
-export function Dashboard({data,pending,onOpen,onNew,onReviews,onAll,onActivity}){
+export function Dashboard({data,pending,onOpen,onNew,onReviews,onAll,onActivity,onMonitor}){
  const active=data.trials.filter(isActiveTrial).length,running=data.campaigns.filter(c=>c.execution?.enabled).length,total=data.campaigns.reduce((n,c)=>n+(c.spent||0),0);
  const hasMeasured=data.campaigns.some(isMeasuredCampaign),externalCharges=data.campaigns.filter(isMeasuredCampaign).reduce((sum,c)=>sum+(c.spent||0),0);
  const ordered=[...data.campaigns].sort((a,b)=>Number(!!b.execution?.enabled)-Number(!!a.execution?.enabled));
  return <div className="workspace-view">
-  <div className="page-head"><div><h1>Dashboard</h1><p>Your experiments, progress, and next decisions.</p></div><Action primary onClick={onNew}><Plus size={18}/> New experiment</Action></div>
+  <div className="page-head"><div><h1>Dashboard</h1><p>Your experiments, progress, and next decisions.</p></div><div className="page-actions">{onMonitor&&<Action onClick={onMonitor}>Watch live</Action>}<Action primary onClick={onNew}><Plus size={18}/> New experiment</Action></div></div>
   <div className="workspace-metrics">
    <button onClick={onAll}><span>Experiments</span><strong>{data.campaigns.length}</strong><small>{running} running</small></button>
    <div><span>Active trials</span><strong>{active}</strong><small>{active?'Agents at work':'Ready when you are'}</small></div>
