@@ -6,7 +6,7 @@ import {CaretDown} from '@phosphor-icons/react/dist/csr/CaretDown';
 import {MagnifyingGlass} from '@phosphor-icons/react/dist/csr/MagnifyingGlass';
 import {CheckCircle} from '@phosphor-icons/react/dist/csr/CheckCircle';
 import {WarningCircle} from '@phosphor-icons/react/dist/csr/WarningCircle';
-import {primaryObjective,formatMetric,improvement,improvementLabel,isActiveTrial} from './research-engine.js';
+import {primaryObjective,formatMetric,improvement,improvementLabel,isActiveTrial,isMeasuredCampaign} from './research-engine.js';
 import {money,niceDecision} from './model.js';
 
 function Action({children,onClick,primary=false}){return <Button variant={primary?'primary':'secondary'} className={`app-btn ${primary?'primary':''}`} onClick={onClick}>{children}</Button>}
@@ -24,6 +24,7 @@ function ExperimentTable({campaigns,onOpen,empty}){return <div className="experi
 
 export function Dashboard({data,pending,onOpen,onNew,onReviews,onAll,onActivity}){
  const active=data.trials.filter(isActiveTrial).length,running=data.campaigns.filter(c=>c.execution?.enabled).length,total=data.campaigns.reduce((n,c)=>n+(c.spent||0),0);
+ const hasMeasured=data.campaigns.some(isMeasuredCampaign),externalCharges=data.campaigns.filter(isMeasuredCampaign).reduce((sum,c)=>sum+(c.spent||0),0);
  const ordered=[...data.campaigns].sort((a,b)=>Number(!!b.execution?.enabled)-Number(!!a.execution?.enabled));
  return <div className="workspace-view">
   <div className="page-head"><div><h1>Dashboard</h1><p>Your experiments, progress, and next decisions.</p></div><Action primary onClick={onNew}><Plus size={18}/> New experiment</Action></div>
@@ -31,7 +32,7 @@ export function Dashboard({data,pending,onOpen,onNew,onReviews,onAll,onActivity}
    <button onClick={onAll}><span>Experiments</span><strong>{data.campaigns.length}</strong><small>{running} running</small></button>
    <div><span>Active trials</span><strong>{active}</strong><small>{active?'Agents at work':'Ready when you are'}</small></div>
    <button onClick={()=>onReviews()}><span>Needs review</span><strong className={pending.length?'workspace-orange':''}>{pending.length}</strong><small>{pending.length?'Inspect candidates':'All caught up'}</small></button>
-   <div><span>Estimated spend</span><strong>{money(total)}</strong><small>Simulated trial costs</small></div>
+   <div><span>{hasMeasured?'External charges':'Estimated spend'}</span><strong>{money(hasMeasured?externalCharges:total)}</strong><small>{hasMeasured?'Cloudflare compute unpriced':'Simulated trial costs'}</small></div>
   </div>
   <div className="dashboard-grid">
    <section className="panel dashboard-experiments"><div className="workspace-section-head"><div><h2>Experiments</h2><p>Open one to monitor the search.</p></div><button className="text-btn" onClick={onAll}>View all </button></div><ExperimentTable campaigns={ordered.slice(0,6)} onOpen={onOpen}/></section>

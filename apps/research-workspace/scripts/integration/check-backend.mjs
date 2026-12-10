@@ -1,6 +1,7 @@
 // Isolated source verification; does not contact the deployed research service.
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
+import { build } from 'esbuild';
+import { personalWorkspaceId, campaignName, trialName } from '../../backend/auth.js';
 import { DatabaseSync } from 'node:sqlite';
 import { timingSafeEqual } from 'node:crypto';
 import { createDefaultGoalContract } from '../../src/goal-catalog.js';
@@ -8,10 +9,9 @@ import { createDefaultGoalContract } from '../../src/goal-catalog.js';
 const originalTimingSafeEqual = crypto.subtle.timingSafeEqual;
 const originalDateNow = Date.now;
 crypto.subtle.timingSafeEqual = (a, b) => timingSafeEqual(Buffer.from(a), Buffer.from(b));
-const source = (await readFile(new URL('../../backend/worker.js', import.meta.url), 'utf8'))
-  .replace("import { DurableObject } from 'cloudflare:workers';", 'class DurableObject {}')
-  .replace("'../src/research-engine.js'", JSON.stringify(new URL('../../src/research-engine.js', import.meta.url).href));
-const { default: worker, CampaignDO, TrialDO } = await import(`data:text/javascript;base64,${Buffer.from(source).toString('base64')}`);
+const built=await build({entryPoints:[new URL('../../backend/worker.js',import.meta.url).pathname],bundle:true,write:false,format:'esm',platform:'browser',plugins:[{name:'fake-durable-base',setup(build){build.onResolve({filter:/^cloudflare:workers$/},()=>({path:'durable-base',namespace:'fake'}));build.onLoad({filter:/.*/,namespace:'fake'},()=>({contents:'export class DurableObject { constructor(ctx,env){this.ctx=ctx;this.env=env;} }',loader:'js'}));}}]});
+const {default:worker,CampaignDO,TrialDO,WorkspaceDO,DeliveryDO}=await import(`data:text/javascript;base64,${Buffer.from(built.outputFiles[0].text).toString('base64')}`);
+const actor='isolated-backend-user',workspaceId=await personalWorkspaceId(actor);
 let now = 1800000000000;
 Date.now = () => now;
 const contexts = [];
@@ -22,7 +22,7 @@ class Storage {
     this.alarmAt = null;
     this.sql = { exec: (query, ...args) => {
       const rows = this.db.prepare(query).all(...args);
-      return { toArray: () => rows, [Symbol.iterator]: () => rows[Symbol.iterator]() };
+      return { toArray: () => rows, one:()=>{if(rows.length!==1)throw new Error('Expected one row');return rows[0];}, [Symbol.iterator]: () => rows[Symbol.iterator]() };
     } };
   }
   async getAlarm() { return this.alarmAt; }
@@ -35,12 +35,13 @@ class Storage {
   }
 }
 class Context {
-  constructor() { this.storage = new Storage(); this.locked = false; this.queue = Promise.resolve(); this.sockets = []; contexts.push(this); }
+  constructor() { this.storage = new Storage(); this.locked = false; this.queue = Promise.resolve(); this.pending = new Set(); this.sockets = []; contexts.push(this); }
   blockConcurrencyWhile(callback) {
     const task = this.queue.then(async () => { this.locked = true; try { return await callback(); } finally { this.locked = false; } });
     this.queue = task.catch(() => {});
     return task;
   }
+  waitUntil(promise) { this.pending.add(promise); promise.finally(()=>this.pending.delete(promise)); }
   getWebSockets() { return this.sockets; }
   acceptWebSocket(socket) { this.sockets.push(socket); }
 }
@@ -56,7 +57,7 @@ function namespace(Class) {
         ctx.instance = instance;
         instances.set(name, instance);
       }
-      return { fetch: async input => {
+      return new Proxy({ fetch: async input => {
         assert.equal(contexts.some(ctx => ctx.locked), false, 'cross-DO fetch must be outside local concurrency blocks');
         if (failures > 0) { failures--; return new Response('retry', { status: 503 }); }
         const request = typeof input === 'string' ? new Request(input) : input;
@@ -65,20 +66,23 @@ function namespace(Class) {
           await instances.get(name).fetch(request.clone());
         }
         return instances.get(name).fetch(request);
-      } };
+      } },{get(target,key){if(key in target)return target[key];if(typeof instances.get(name)[key]==='function')return(...args)=>instances.get(name)[key](...args);}});
     },
   };
 }
+env.WORKSPACES = namespace(WorkspaceDO);
+env.DELIVERIES = namespace(DeliveryDO);
 env.CAMPAIGNS = namespace(CampaignDO);
 env.TRIALS = namespace(TrialDO);
 async function api(path, body, options = {}) {
-  const headers = { authorization: `Bearer ${env.RESEARCH_SERVICE_TOKEN}`, ...(body !== undefined ? { 'content-type': 'application/json' } : {}), ...options.headers };
+  const headers = { authorization: `Bearer ${env.RESEARCH_SERVICE_TOKEN}`, 'X-Research-Actor':actor, ...(body !== undefined ? { 'content-type': 'application/json' } : {}), ...options.headers };
   const response = await worker.fetch(new Request(`https://test.invalid${path}`, { method: body === undefined ? 'GET' : 'POST', headers, ...(body !== undefined ? { body: typeof body === 'string' ? body : JSON.stringify(body) } : {}) }), options.env || env);
   return { status: response.status, body: await response.json() };
 }
 async function drain(until) {
   let loops = 0;
   while (true) {
+    await Promise.all(contexts.flatMap(ctx=>[...ctx.pending]));
     const due = contexts.filter(ctx => ctx.storage.alarmAt !== null && ctx.storage.alarmAt <= until).sort((a,b) => a.storage.alarmAt - b.storage.alarmAt)[0];
     if (!due) break;
     assert.ok(++loops < 3000, 'alarm scheduler should converge without a tight loop');
@@ -101,7 +105,7 @@ assert.equal((await api('/api/runtime', undefined, { headers: { authorization: '
 assert.equal((await api('/api/runtime', undefined, { env: { ...env, RESEARCH_SERVICE_TOKEN: '' } })).status, 503);
 assert.equal((await api('/api/trials/bypass', {})).status, 404);
 assert.equal((await api('/api/campaigns/check/trial-update', {})).status, 404);
-assert.equal((await api('/api/runtime')).body.runtime.realEvaluations, false);
+assert.equal((await api('/api/runtime')).body.runtime.realEvaluations, true);
 assert.equal((await api('/api/campaigns/oversized', ' '.repeat(512 * 1024 + 1))).status, 413);
 assert.equal((await api('/api/campaigns/proto', '{"__proto__":{}}')).status, 400);
 
@@ -170,24 +174,24 @@ assert.equal(response.body.state.campaigns[0].execution.epoch, 2);
 assert.equal(response.body.state.campaigns[0].reservedUsd, 0);
 assert.ok(response.body.state.trials.every(t => t.phase === 'cancelled'));
 await drain(now + 15000);
-const cancelObject = env.CAMPAIGNS.instances.get('campaign:cancel');
+const cancelObject = env.CAMPAIGNS.instances.get(campaignName('cancel',workspaceId));
 const late = await cancelObject.fetch(new Request('https://durable.internal/trial-update', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ trial: stale, version: 999 }) }));
 assert.equal((await late.json()).accepted, false);
 assert.equal(cancelObject.snapshot().state.campaigns[0].spent, 0);
 
 // Reconstruct an instance around the same persisted storage, as on hibernation.
-const check = env.CAMPAIGNS.instances.get('campaign:check');
+const check = env.CAMPAIGNS.instances.get(campaignName('check',workspaceId));
 const restored = new CampaignDO(check.ctx, env);
 assert.equal(restored.snapshot().cursor, check.snapshot().cursor);
-const socket = { messages: [], send(data) { this.messages.push(JSON.parse(data)); }, serializeAttachment(data) { this.attachment = data; } };
-restored.sendReplay(socket, null);
+const socket = { attachment:{actor,workspaceId}, deserializeAttachment(){return this.attachment;}, close(){}, messages: [], send(data) { this.messages.push(JSON.parse(data)); }, serializeAttachment(data) { this.attachment = data; } };
+await restored.sendReplay(socket, null);
 assert.equal(socket.messages[0].type, 'snapshot');
-assert.equal(socket.messages[0].mode, 'synthetic-prototype');
+assert.equal(socket.messages[0].mode, 'durable-workspace');
 socket.messages = [];
-restored.sendReplay(socket, restored.snapshot().cursor - 1);
+await restored.sendReplay(socket, restored.snapshot().cursor - 1);
 assert.deepEqual(socket.messages.map(m => m.type), ['resume', 'event', 'ready']);
 socket.messages = [];
-restored.sendReplay(socket, Number.MAX_SAFE_INTEGER);
+await restored.sendReplay(socket, Number.MAX_SAFE_INTEGER);
 assert.equal(socket.messages[0].reset, true);
 
 const imported = contract();
@@ -217,7 +221,7 @@ assert.equal(check.snapshot().cursor, rollbackCursor);
 assert.equal(rollbackSocket.messages.length, 0);
 
 await api('/api/campaigns/capacity', { campaign:contract({ stop:{ ...contract().stop, maxIterations:null } }) });
-const capacity = env.CAMPAIGNS.instances.get('campaign:capacity');
+const capacity = env.CAMPAIGNS.instances.get(campaignName('capacity',workspaceId));
 await capacity.mutate(() => {
   const original = capacity.load(), next = structuredClone(original);
   next.trials = Array.from({ length:5000 }, (_,index) => ({ id:`capacity-${index+1}`, campaign:'capacity', seq:index+1, phase:'failed', score:null, eligible:false, cost:0 }));

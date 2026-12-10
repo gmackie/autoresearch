@@ -6,12 +6,16 @@
   "workers_dev": true,
   "durable_objects": {
     "bindings": [
+      { "name": "DELIVERIES", "class_name": "DeliveryDO" },
+      { "name": "WORKSPACES", "class_name": "WorkspaceDO" },
       { "name": "CAMPAIGNS", "class_name": "CampaignDO" },
       { "name": "TRIALS", "class_name": "TrialDO" }
     ]
   },
   "migrations": [
-    { "tag": "v1", "new_sqlite_classes": ["CampaignDO", "TrialDO"] }
+    { "tag": "v1", "new_sqlite_classes": ["CampaignDO", "TrialDO"] },
+    { "tag": "v2", "new_sqlite_classes": ["WorkspaceDO"] },
+    { "tag": "v3", "new_sqlite_classes": ["DeliveryDO"] }
   ],
   "observability": {
     "enabled": true,

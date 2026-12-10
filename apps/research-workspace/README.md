@@ -1,99 +1,84 @@
-# Autoresearch — Experiment workspace
+# Autoresearch — Research workspace
 
-A standalone Kumo interface for research campaigns: **optimization contract → swarm search → candidate evidence → statistics → holdout → review**. It is a separate UI from Atlas and ADLC/Bob.
+A standalone Kumo interface and Cloudflare runtime for **ranked goals → bounded search → measured evidence → holdout → review → approved handoff**. The UI stays independent of Atlas and ADLC/Bob.
 
-The prototype supports real Durable Object coordination when its runtime is configured. All proposals, agents, measurements, traces, case results, model costs, and holdout examples remain **synthetic**. No model provider, evaluation dataset, source repository, delivery system, or real agent process is invoked.
+The workspace supports both clearly labeled synthetic examples and **actual deterministic retrieval experiments**. Workspace, campaign, trial and handoff state is durable. External runner/model and delivery adapters are implemented, but require compatible service bindings and credentials; their absence never becomes a fabricated success.
 
 ## Start here
 
-- [Detailed implementation plan](docs/IMPLEMENTATION-PLAN.md): shipped capabilities, production design, delivery phases, and acceptance gates.
-- [Production checklist](docs/PRODUCTION-CHECKLIST.md): reproducible checks, deployment boundaries, and operational handoff.
-- [UI refinement](docs/UI-REFINEMENT.md): navigation, setup, monitoring, and analysis decisions.
-- [Implemented backend](docs/BACKEND.md) and [ranked goal semantics](docs/RANKED-GOALS.md).
+- [Implementation status](docs/IMPLEMENTATION-STATUS.md) maps the P0–P7 plan to current code and remaining deployment/scale gates.
+- [Detailed plan](docs/IMPLEMENTATION-PLAN.md) describes the broader architecture and scientific contract.
+- [Operations runbook](docs/OPERATIONS.md) covers migrations, rollback, credentials, recovery, retention and measured limits.
+- [Scientific contracts](docs/SCIENTIFIC-CONTRACTS.md), [runners](docs/RUNNERS.md), and [delivery](docs/DELIVERY.md) document executable interfaces and evidence.
+- [Production checklist](docs/PRODUCTION-CHECKLIST.md) and [closeout record](docs/CLOSEOUT.md) separate repeatable checks from release observations.
 
 ## Product experience
 
-### Goals, constraints, and stopping
+Dashboard, Experiments and Reviews form the main navigation. A selected experiment shares Monitor, Results and Candidates. The editor groups Goals, Guardrails, Limits and Agents and saves from any tab. Advanced details expand on demand.
 
-The four-part research editor supports eight reusable goals: task quality, context tokens, execution cost, p95 latency, tool calls, defect detection, handoff quality, and validation bits per byte. Custom metrics specify a name, key, unit, maximize/minimize direction, and optional target. Goals have distinct Primary, Secondary, Tertiary, and Quaternary ranks, with numbered ranks for additional objectives up to 16. The priority selector reorders the contract. Adding a second goal defaults to ordered priorities unless another comparison mode was explicitly chosen. Primary-only and Pareto selection remain available. [Ranked goal semantics](docs/RANKED-GOALS.md) cover strict tie-breaking, history preservation, and per-trial explanations.
+Primary, secondary, tertiary and quaternary goals are visible and reorderable; additional goals are supported up to sixteen. Ordered priorities compare exact values in order, so a lower goal decides only after higher goals tie. Primary-only and Pareto modes remain distinct. Optional targets do not imply weights or tolerances. [Ranked goal semantics](docs/RANKED-GOALS.md) explain selection and versioning.
 
-Reusable constraints cover critical regressions, quality loss, latency, per-trial cost, permission boundaries, a frozen evaluation harness, and file scope. Custom constraints accept a metric, operator, threshold, and hard/soft severity. An unknown hard constraint blocks eligibility. Soft preferences remain visible without silently becoming hard gates.
+The iteration cap is optional and stays `null` when unset. Budget, duration, plateau, target attainment and manual stopping remain independent. Service capacity is separately bounded. `Start` admits within limits, `Pause` drains existing work, `Run one trial` admits one bounded attempt, and `Stop` fences active work. Single-trial cancellation leaves other search lanes running.
 
-**The iteration cap is optional.** An unset cap is stored as `null`; it is not replaced by a hidden default. Budget, elapsed time, plateau patience, reaching the primary target, and manual stopping are independent. A documented backend service capacity of 5,000 stored trials is separate from the user's iteration preference.
+## Real measurements
 
-Changing objectives, constraints, selection policy, or allowed mutation scope after evidence exists creates a new campaign contract version. Prior evidence and pinned baseline/evaluator identity remain attached to the original version.
+The owned retrieval benchmark measures actual query/document matches using a pinned ranker. Its four default goals are relevant-evidence recall, precision, context terms and executed comparisons. The evaluator enforces tenant visibility, required-case regressions and immutable harness identity. A small owned dataset has distinct development, selection and holdout splits; validated workspace datasets can use the same installed evaluator.
 
-### Workspace navigation
+The experiment pins dataset and split digests, baseline artifact, scorer bindings, implementation identity and candidate configuration. Unsupported metrics do not acquire imaginary scorers. Candidate mutations stay within an explicit configuration schema, and missing required measurements block eligibility. No arbitrary uploaded JavaScript is executed.
 
-Dashboard, Experiments, and Reviews form the main navigation. A selected experiment shares Monitor / Results / Candidates tabs. Setup uses Goals / Guardrails / Limits / Agents, and valid settings can be saved from any tab. Advanced metric settings and runtime details expand on demand; the four leading goal ranks remain visible. Results separates the decision summary, evidence, and trial ledger.
+Each trial returns immutable candidate and evidence artifacts, actual observations, paired case results, exploratory analysis, ancestry, checkpoint and receipt. One execution is one recorded rerun. Context terms are not model tokens; an execution duration is not p95 latency. Owned execution makes no external model call: external charges are zero while Cloudflare infrastructure billing remains explicitly unpriced.
 
-### Live research and swarms
+Parallel workers explore separate admitted candidates. Island search keeps local ancestry and records configured best-eligible migration. These deterministic lanes can use the installed benchmark without paid models. Model-directed work uses a separately configured, bounded proposer or authenticated external runner. Strategy names alone do not certify an evolutionary or reflective optimization algorithm.
 
-Single-agent, parallel-explorer, and diverse-island configurations support 1–16 search agents and bounded simultaneous trials. These are configured roles for the synthetic runner, not live model-agent processes. The live workspace shows each candidate's phases, agent/island assignment, elapsed time, recorded outcome, hard-gate status, budget reservation, lineage, ordered events, and an expandable object/lease inspector.
+Holdout is an explicit server operation for an eligible candidate. Releasing held-out evidence locks further adaptive search in that experiment. A durable review records the exact candidate and evidence; downstream handoffs require matching approval. Neither a high score nor a local chart authorizes deployment.
 
-`Start` admits work automatically. `Pause` prevents new admissions while existing work finishes. `Run one trial` admits one bounded attempt, even while paused. `Stop` cancels active assignments and fences late results. A trial is charged at most once; its reservation exists before execution starts.
+## Durable workspace and access
 
-### Statistics and evidence
+`WorkspaceDO` owns the shared campaign index, membership, drafts, datasets, annotations, reviews, handoff projections and workspace feed. Owner/admin/editor/viewer roles are checked for HTTP reads, mutations and streams. The Site proxy supplies the verified visitor subject; caller-provided research identity is not trusted. Object identities are scoped to the authorized workspace.
 
-The statistics workspace includes a direction-aware incumbent, baseline change, paired differences, a 2,000-resample exploratory percentile-bootstrap range, repeatability, constraint checks, an observed Pareto frontier, and a CSV ledger. Development, independent selection, and final holdout evidence are separate. Missing paired data is displayed as missing; aggregate holdout values do not acquire invented intervals. A single recorded duration is not labeled p95.
+`CampaignDO` owns admission, reservations, limits and selection. Each trial has a `TrialDO` with persisted assignment, lease and result. `DeliveryDO` owns one approved handoff, including capability checks, a dispatch lease, status reconciliation, receipt and projection outbox. Command identities, hashes, callback versions and epochs make retries explicit. Hibernating WebSocket feeds provide committed cursors and snapshot recovery.
 
-The bootstrap range describes supplied synthetic/representative rows. It does not correct for adaptive selection, multiple comparisons, repeated peeking, clustered cases, or curated samples, and it never authorizes promotion. More agents or Monte Carlo resamples do not create independent test observations.
+The browser has a durable command outbox for ambiguous requests. Workspace snapshots cover all authorized experiments; the selected experiment adds its detailed stream. Local sample data remains available when reviewing the demonstration, with its synthetic provenance visible. Remote authorization failures do not silently become local success.
 
-Candidate detail, baseline comparison, synthetic case pairs, annotations, dataset/scorer drafts, a review queue, and JSON evidence export remain available. Reviews and holdout demo actions are browser-local; they do not deploy a candidate. The evidence manifest includes the goal contract, metric units and directions, constraints, phase/agent identity, pairs and repeat aggregates, plus explicit provenance.
+## Agents and integration surface
 
-## Runtime
+The Site includes a versioned MCP implementation with tool discovery, workspace/experiment/contract/evidence resources, trial tasks, single-trial cancellation, and workspace-backed subscriptions. Authentication stays at the hosting boundary; the backend service secret is never an MCP client credential. Supported protocol behavior is defined in `worker/mcp-catalog.js` and checked by `scripts/check-mcp.mjs`; successful hosted OAuth provisioning must be verified separately from local protocol tests.
 
-`backend/worker.js` exports a SQLite-backed `CampaignDO` and `TrialDO`. One campaign object owns a hill climb's admission, reservations, stop rules, incumbent, and event stream; every newly admitted attempt has its own trial object. Existing completed examples are imported historical fixtures and do not launch runners.
+Source, Verify, open-approval and delivery/Flightdeck handoffs use exact-digest service-binding protocols. Missing receivers show `blocked`. Configured receivers must advertise idempotent submission, status by intent and artifact verification. A lost acknowledgement leads to status recovery, not a new operation. Current actions create a draft, verification request, approval evidence request or preview; production rollout needs downstream authorization.
 
-Durable outboxes, deterministic identities, idempotent commands, lease epochs, callback versions, and alarm scheduling make retries and recovery explicit. Hibernating WebSockets provide committed event frames with cursors and bounded replay; stale or missing cursors recover through snapshots. The client merges all changed trials in a frame, deduplicates events, and reconciles snapshots.
+## Development and verification
 
-The private Site serves its Vite app and a fixed server proxy. The service credential is an environment secret, never browser code. API calls require the Site's authenticated visitor header, same-origin mutation/upgrade requests, and an allowlisted route. The backend requires the service credential for every API, including WebSockets. Only its minimal health descriptor is public.
-
-The campaign list, local review decisions, annotations, and drafts are browser-scoped in this prototype. Known remote campaign execution state persists in DOs. A multi-user workspace registry and production tenant authorization remain further work; the current Site is owner-private.
-
-## Development
-
-Run these commands from this workspace directory (`apps/research-workspace` in the GitHub repository).
+Run from `apps/research-workspace` in the GitHub repository:
 
 ```sh
 npm ci
 npm run dev
-npm run build
-npm run check
-npm run check:integration
+npm run check:all
 ```
 
-React + Vite + Tailwind CSS + `@cloudflare/kumo`. Direct component/icon imports keep build memory bounded. Vite builds the browser application; `scripts/build-worker.mjs` embeds its assets into `dist/server/index.js`, an ESM Worker with `default.fetch`. `.openai/hosting.json` identifies the Site. Do not edit generated files under `dist/`. The portable GitHub checkout omits the private Site identity; its build still produces the Worker bundle. Registering a Site supplies that hosting manifest.
+`check:all` builds first, then runs engine/scientific/runner/delivery/UI/client/MCP/proxy checks and sequential workerd integration suites. Use the pinned lockfile and Node 24. The proxy check needs the freshly generated `dist/server/index.js`.
 
-Backend deployment source and configuration are in `backend/`. Supply server-only `RESEARCH_BACKEND_ORIGIN` and secret `RESEARCH_SERVICE_TOKEN` through the Site environment; set the matching token as a backend Worker secret. The example backend configuration enables logs and traces. See the backend document for routes and limits.
+The isolated runtime suites cover authorization, two concurrent measured lanes, WebSocket replay, workspace and trial persistence, held-out search locking, review gates, unknown usage, handoff acknowledgement loss, restart and delivery projection. A bounded contention suite runs six workspaces, twelve campaigns, twenty-four measured trials and six workspace streams. It prints its actual local timing and makes no production scale or invoice claim.
+
+React, Vite, Tailwind and `@cloudflare/kumo` build the UI. The Site Worker embeds its assets and proxies authenticated requests. Portable source builds without private Site identity; hosting registration supplies `.openai/hosting.json`. Backend deployment uses the separate configuration in `backend/wrangler.example.jsonc`. Keep generated output, dependencies, credentials and runtime databases out of portable source exports.
 
 ## Source guide
 
-| File | Responsibility |
+| Source | Responsibility |
 | --- | --- |
-| `src/GoalEditor.jsx`, `src/goal-catalog.js` | Canonical optimization contract, presets, custom metrics and validation |
-| `src/research-engine.js` | Shared admission, settlement, eligibility, ranking, stop and fork rules |
-| `src/LiveWorkspace.jsx` | Live candidates, fleet, reservations, events and lifecycle inspection |
-| `src/StatisticsWorkspace.jsx`, `src/statistics.js` | Paired evidence, repeatability, tradeoffs, ledger and research methods |
-| `src/runtime-client.js` | Protected API, WebSocket cursor handling, snapshots and local review overlays |
-| `backend/worker.js` | Durable coordination, per-trial lifecycle, outboxes, SQLite and replay |
-| `worker/index.js` | Private Sites server proxy and embedded asset handler |
-| `src/App.jsx`, `src/WorkspaceViews.jsx` | Shell, dashboard, experiment navigation, candidates, and reviews |
-| `src/model.js` | Synthetic fixtures and export provenance |
-| `docs/ARCHITECTURE.md` | Full target architecture and failure semantics |
-| `docs/RESEARCH-EXPANSION.md` | Research synthesis, algorithms, statistics and proposed execution plan |
-| `docs/BACKEND.md` | Implemented API, persistence model, security boundary and capacity |
+| `src/GoalEditor.jsx`, `src/goal-catalog.js` | Ranked goals, guardrails, limits and agent setup |
+| `src/scientific-contract.js`, `backend/scientific.js` | Canonical scientific identity, installed scorers, bounded imports and actual evaluation |
+| `src/research-engine.js` | Admission, selection, cancellation, reconciliation and stop rules |
+| `backend/runner.js` | Persistable assignments, owned runner, authenticated service adapter and bounded model proposal |
+| `backend/workspace.js`, `backend/auth.js` | Shared records, roles, scoped identities and workspace projection |
+| `backend/worker.js` | API, CampaignDO and TrialDO coordination |
+| `backend/delivery.js`, `backend/delivery-do.js` | Exact approved handoff and recovery |
+| `src/runtime-client.js` | Durable intent, workspace feed, selected experiment and reconnection |
+| `worker/index.js`, `worker/mcp.js`, `worker/mcp-catalog.js` | Hosting identity, fixed backend bridge and MCP operations |
+| `scripts/integration/` | Isolated actual-runtime and recovery checks |
 
-## Verification
+## Deployment boundary
 
-The build, eleven application routes, server-proxy boundaries, and twenty-four focused engine scenarios passed. A real SQLite fake-DO harness covered retry/duplicate delivery, budgets, rollback without broadcast, capacity, lease expiry and replay. Actual local workerd/Miniflare covered SQLite, real alarms, hibernating WebSocket delivery after eviction, replay, command idempotency, stop cancellation and state after a process restart. The installed local binary supports compatibility date `2026-11-25`; deployment configuration targets `2026-12-06`.
+The private Site and backend are separate releases. Read the release record for the actual deployed version and migrations; a working local build does not update either service. The supported backend now exports four Durable Object classes with additive `v1`–`v3` migrations. Preserve established namespaces. External paid runners, model providers and downstream products are enabled only when their bindings and credentials are configured and verified.
 
-The earlier managed development preview was unavailable. The published private Site was subsequently verified in the authenticated connected browser, including a trial progressing through completion, live updates, released reservations and reconnection after reload. Device-layout verification remains separate from route-render checks. See [CLOSEOUT.md](docs/CLOSEOUT.md) for this release and [DEPLOYMENT.md](docs/DEPLOYMENT.md) for the runtime record.
-
-## Deployment status
-
-The user explicitly approved the runtime deployment. `autoresearch-lab-runtime` is deployed in the selected Graham.mackie Cloudflare account with SQLite `CampaignDO` and `TrialDO` namespaces, migration `v1`, logs, and traces. Its protected endpoint is `https://autoresearch-lab-runtime.gmac.workers.dev`. The private Site stores the matching backend address and service credential as server-only secrets. See `docs/DEPLOYMENT.md` for the deployment and verification record.
-
-## Next execution integrations
-
-Replace the synthetic runner with isolated, authenticated agent/evaluator workers. Pin task datasets, scorer and harness revisions, store reproducible artifacts and exact candidate digests, and meter actual model/tool consumption. Preserve budgets, fencing and immutable contracts. Use an independently authorized evaluator for final holdout and a deliberate human promotion decision. Braintrust, Source, Verify, open-approval, Flightdeck, Atlas, and ADLC/Bob remain defined integration points.
+The original training project remains at this repository's root. This workspace adds an independent research control surface; it does not replace that training implementation.

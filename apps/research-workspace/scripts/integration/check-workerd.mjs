@@ -4,23 +4,25 @@ import { rm } from 'node:fs/promises';
 import { projectPath, tempDirectory, compatibilityDate, waitUntil } from './helpers.mjs';
 import { build } from 'esbuild';
 import { Miniflare, Log, LogLevel, convertV4MiniflareOptions } from 'miniflare';
+import { personalWorkspaceId, campaignName } from '../../backend/auth.js';
 import { createDefaultGoalContract } from '../../src/goal-catalog.js';
 
 const directory = await tempDirectory('autoresearch-workerd-');
 const bundle = await build({ entryPoints: [projectPath('backend/worker.js')], bundle: true, write: false, format: 'esm', platform: 'browser', external: ['cloudflare:workers'], target: 'es2022' });
 const token = crypto.randomUUID() + crypto.randomUUID();
+const actor='isolated-workerd-user',workspaceId=await personalWorkspaceId(actor);
 const options = { ...convertV4MiniflareOptions({
   name: 'autoresearch-isolated-test', modules: true, script: bundle.outputFiles[0].text,
   compatibilityDate, cf: false,
   bindings: { RESEARCH_SERVICE_TOKEN: token },
-  durableObjects: { CAMPAIGNS: { className: 'CampaignDO', useSQLite: true }, TRIALS: { className: 'TrialDO', useSQLite: true } },
+  durableObjects: { WORKSPACES: {className:'WorkspaceDO',useSQLite:true}, CAMPAIGNS: { className: 'CampaignDO', useSQLite: true }, TRIALS: { className: 'TrialDO', useSQLite: true } },
   resourcePersistencePath: directory, log: new Log(LogLevel.ERROR),
   outboundService: () => new Response('External requests disabled for isolated test.', { status: 503 }),
 }), enableDevRegistry: false };
 let mf;
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 async function api(path, body, headers = {}) {
-  const response = await mf.dispatchFetch(`http://localhost${path}`, { method: body === undefined ? 'GET' : 'POST', headers: { authorization: `Bearer ${token}`, ...(body === undefined ? {} : { 'content-type': 'application/json' }), ...headers }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
+  const response = await mf.dispatchFetch(`http://localhost${path}`, { method: body === undefined ? 'GET' : 'POST', headers: { authorization: `Bearer ${token}`, 'X-Research-Actor':actor, ...(body === undefined ? {} : { 'content-type': 'application/json' }), ...headers }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
   return { status: response.status, body: await response.json() };
 }
 function contract() {
@@ -30,7 +32,7 @@ function contract() {
   return c;
 }
 async function stream(cursor) {
-  const response = await mf.dispatchFetch(`http://localhost/api/campaigns/real/stream${cursor === undefined ? '' : `?cursor=${cursor}`}`, { headers: { authorization:`Bearer ${token}`, upgrade:'websocket' } });
+  const response = await mf.dispatchFetch(`http://localhost/api/campaigns/real/stream${cursor === undefined ? '' : `?cursor=${cursor}`}`, { headers: { authorization:`Bearer ${token}`, 'X-Research-Actor':actor, upgrade:'websocket' } });
   assert.equal(response.status, 101);
   const socket = response.webSocket;
   const messages = [];
@@ -42,7 +44,7 @@ try {
   mf = new Miniflare(options);
   assert.equal((await api('/health', undefined, { authorization:'' })).status, 200);
   assert.equal((await api('/api/runtime', undefined, { authorization:'Bearer invalid' })).status, 401);
-  assert.equal((await api('/api/runtime')).body.runtime.runner, 'synthetic');
+  assert.ok((await api('/api/runtime')).body.runtime.classes.includes('WorkspaceDO'));
   assert.equal((await api('/api/campaigns/real', { campaign:contract() })).status, 201);
   const live = await stream();
   await waitUntil(() => live.messages[0]?.type === 'snapshot', 'Initial snapshot did not arrive.');
@@ -50,7 +52,7 @@ try {
   const started = await api('/api/campaigns/real/commands', { action:'start', idempotencyKey:'start-once' });
   assert.equal(started.status, 200, JSON.stringify(started.body));
   assert.equal(started.body.state.trials.length, 2);
-  await mf.unsafeEvictDurableObject('autoresearch-isolated-test', 'CampaignDO', { name:'campaign:real', webSockets:'hibernate' });
+  await mf.unsafeEvictDurableObject('autoresearch-isolated-test', 'CampaignDO', { name:campaignName('real',workspaceId), webSockets:'hibernate' });
   const deadline = Date.now() + 45000;
   let finished;
   do {

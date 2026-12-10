@@ -7,10 +7,11 @@ import {Miniflare,Log,LogLevel,convertV4MiniflareOptions} from 'miniflare';
 import {createDefaultGoalContract,GOAL_PRESETS,rankGoalObjectives} from '../../src/goal-catalog.js';
 const token=crypto.randomUUID()+crypto.randomUUID();
 const backend=await build({entryPoints:[projectPath('backend/worker.js')],bundle:true,write:false,format:'esm',platform:'browser',external:['cloudflare:workers']});
+const site=await build({entryPoints:[projectPath('worker/index.js')],bundle:true,write:false,format:'esm',platform:'browser'});
 const directory=await tempDirectory('autoresearch-ranked-runtime-');
 const options={...convertV4MiniflareOptions({resourcePersistencePath:directory,log:new Log(LogLevel.ERROR),workers:[
- {name:'site',modules:true,script:(await readFile(projectPath('worker/index.js'),'utf8')),compatibilityDate,cf:false,bindings:{RESEARCH_SERVICE_TOKEN:token,RESEARCH_BACKEND_ORIGIN:'https://runtime.invalid'},outboundService:'runtime'},
- {name:'runtime',modules:true,script:backend.outputFiles[0].text,compatibilityDate,cf:false,bindings:{RESEARCH_SERVICE_TOKEN:token},durableObjects:{CAMPAIGNS:{className:'CampaignDO',useSQLite:true},TRIALS:{className:'TrialDO',useSQLite:true}},outboundService:()=>new Response('External requests disabled',{status:503})}
+ {name:'site',modules:true,script:site.outputFiles[0].text,compatibilityDate,cf:false,bindings:{RESEARCH_SERVICE_TOKEN:token,RESEARCH_BACKEND_ORIGIN:'https://runtime.invalid'},outboundService:'runtime'},
+ {name:'runtime',modules:true,script:backend.outputFiles[0].text,compatibilityDate,cf:false,bindings:{RESEARCH_SERVICE_TOKEN:token},durableObjects:{WORKSPACES:{className:'WorkspaceDO',useSQLite:true},CAMPAIGNS:{className:'CampaignDO',useSQLite:true},TRIALS:{className:'TrialDO',useSQLite:true}},outboundService:()=>new Response('External requests disabled',{status:503})}
 ]}),enableDevRegistry:false};
 let mf;
 const headers={'oai-authenticated-user-id':'isolated-test-user',origin:'http://localhost'};
@@ -33,7 +34,10 @@ try{
  const initial=await initialized.json();assert.equal(initial.runtime.engineVersion,'research-runtime-v3');
  assert.deepEqual(initial.state.campaigns[0].objectives.map(goal=>goal.priority),['primary','secondary','tertiary','quaternary']);
  assert.deepEqual(initial.state.campaigns[0].objectives.map(goal=>goal.rank),[1,2,3,4]);
- assert.equal(initial.state.campaigns[0].bestTrialId,'bridge-fourth');
+ assert.equal(initial.state.campaigns[0].bestTrialId,'bridge-try-0002');
+ assert.equal(initial.state.trials.find(trial=>trial.id==='bridge-try-0002').importedSourceId,'bridge-fourth');
+ assert.equal(initial.state.trials.find(trial=>trial.id==='bridge-try-0003').metrics.task_quality,80.9);
+ assert.deepEqual(initial.state.trials.map(trial=>trial.id),['bridge-try-0001','bridge-try-0002','bridge-try-0003']);
  assert.equal((await api('/campaigns/bridge/commands',{action:'step',idempotencyKey:'bad-origin'},{origin:'http://unrelated.test'})).status,403);
  const response=await api('/campaigns/bridge/stream',null,{upgrade:'websocket'});assert.equal(response.status,101);socket=response.webSocket;
  const frames=[];socket.addEventListener('message',event=>frames.push(JSON.parse(event.data)));socket.accept();

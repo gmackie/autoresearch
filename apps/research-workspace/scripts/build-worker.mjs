@@ -1,3 +1,4 @@
+import {build} from 'esbuild';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 const root=process.cwd(),dist=path.join(root,'dist'),assets={};
@@ -5,7 +6,8 @@ const types={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=
 async function collect(directory){for(const entry of await fs.readdir(directory,{withFileTypes:true})){const filename=path.join(directory,entry.name);if(entry.isDirectory())await collect(filename);else{const relative='/'+path.relative(dist,filename).split(path.sep).join('/');const type=types[path.extname(filename)];if(!type)throw new Error(`Unsupported embedded asset: ${relative}`);assets[relative]={type,body:await fs.readFile(filename,'utf8')};}}}
 await collect(dist);
 if(!assets['/index.html'])throw new Error('Vite did not produce the application entry point.');
-const source=await fs.readFile(path.join(root,'worker/index.js'),'utf8');
+const bundled=await build({entryPoints:[path.join(root,'worker/index.js')],bundle:true,write:false,format:'esm',platform:'browser',target:'es2022',external:['cloudflare:*']});
+const source=bundled.outputFiles[0].text;
 await fs.rm(dist,{recursive:true,force:true});
 await fs.mkdir(path.join(dist,'server'),{recursive:true});
 await fs.mkdir(path.join(dist,'.openai'),{recursive:true});

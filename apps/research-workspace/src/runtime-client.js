@@ -1,13 +1,18 @@
 import {useEffect,useRef,useState} from 'react';
 import {isActiveTrial,setCampaignExecution} from './research-engine.js';
+import {sendStoredCommand} from './command-outbox.js';
 
 const API='/api/research';
+let selectedWorkspace=null;
+try{selectedWorkspace=localStorage.getItem('autoresearch.workspace-selection.v1')||null;}catch{}
+export function setWorkspaceSelection(id){selectedWorkspace=id||null;try{if(id)localStorage.setItem('autoresearch.workspace-selection.v1',id);else localStorage.removeItem('autoresearch.workspace-selection.v1');}catch{}}
+export function workspaceSelection(){return selectedWorkspace;}
 export class RuntimeRequestError extends Error {
   constructor(message,status,{apiResponse=false}={}){super(message);this.name='RuntimeRequestError';this.status=status;this.apiResponse=apiResponse;}
 }
-export async function requestRuntime(path,body,signal){
+export async function requestRuntime(path,body,signal,workspaceId=selectedWorkspace){
   const hasBody=body!==undefined&&body!==null;
-  const response=await fetch(`${API}${path}`,{method:hasBody?'POST':'GET',headers:hasBody?{'Content-Type':'application/json'}:{},body:hasBody?JSON.stringify(body):undefined,signal,credentials:'same-origin'});
+  const response=await fetch(`${API}${path}`,{method:hasBody?'POST':'GET',headers:{...(hasBody?{'Content-Type':'application/json'}:{}),...(workspaceId?{'X-Research-Workspace':workspaceId}:{})},body:hasBody?JSON.stringify(body):undefined,signal,credentials:'same-origin'});
   if(!response.headers.get('content-type')?.includes('application/json'))throw new RuntimeRequestError('Durable Object runtime is not configured for this preview.',response.status);
   let value;
   try{value=await response.json();}catch{throw new RuntimeRequestError('The runtime returned an unreadable response.',response.status);}
@@ -37,7 +42,7 @@ function sameLocalResult(local,remote){
 }
 
 /** Transport state is keyed by campaign; selected-view status also has a generation. */
-export function createRuntimeSession({getState,updateState,request=requestRuntime,onStatus=()=>{},wait=waitForLocalTick}){
+export function createRuntimeSession({getState,updateState,request=requestRuntime,onStatus=()=>{},wait=waitForLocalTick,sendCommand=null}){
   const cursors=new Map(),known=new Set(),initializing=new Map(),reconciling=new Map(),busy=new Map();
   const preservedLocal=new Map();
   let active=null,generation=0;
@@ -149,7 +154,7 @@ export function createRuntimeSession({getState,updateState,request=requestRuntim
       // An explicit Stop remains effective while the automatic handoff drains.
       if(action==='stop')updateState(local=>local.campaigns.find(c=>c.id===id)?.runtime!=='durable-objects'?setCampaignExecution(local,id,'stop'):local);
       await ensure(id,lease);
-      const response=await request(`${path(id)}/commands`,{action,idempotencyKey:crypto.randomUUID(),...extra});
+      const response=await (sendCommand||request)(`${path(id)}/commands`,{action,idempotencyKey:crypto.randomUUID(),...extra});
       ingest(response,id,lease);return response;
     }finally{busy.set(id,Math.max(0,(busy.get(id)||1)-1));report(id,lease,{busy:(busy.get(id)||0)>0});}
   }
@@ -157,15 +162,18 @@ export function createRuntimeSession({getState,updateState,request=requestRuntim
 }
 
 /** Live coordination remains separate from the synthetic measurement runner. */
-export function useResearchRuntime({campaign,data,setData}){
+export function useResearchRuntime({campaign,data,setData,enabled=true}){
   const [runtime,setRuntime]=useState({available:false,checked:false,status:'checking',mode:'demo',runner:'synthetic',connected:false,error:null,busy:false});
   const current=useRef(data),callbacks=useRef({setData,setRuntime}),sessionRef=useRef(null);
   current.current=data;callbacks.current={setData,setRuntime};
-  if(!sessionRef.current)sessionRef.current=createRuntimeSession({
+  const scope=data.workspaceId||null;
+  if(!sessionRef.current||sessionRef.current.scope!==scope){sessionRef.current?.abortPending();sessionRef.current=createRuntimeSession({
     getState:()=>current.current,
-    updateState:update=>callbacks.current.setData(local=>{const next=update(local);current.current=next;return next;}),
+    request:(path,body,signal)=>requestRuntime(path,body,signal,scope),
+    sendCommand:(path,body)=>sendStoredCommand((p,b)=>requestRuntime(p,b,undefined,scope),path,body,{workspaceId:scope}),
+    updateState:update=>callbacks.current.setData(local=>{if((local.workspaceId||null)!==scope)return local;const next=update(local);current.current=next;return next;}),
     onStatus:patch=>callbacks.current.setRuntime(value=>typeof patch==='function'?patch(value):{...value,...patch}),
-  });
+  });sessionRef.current.scope=scope;}
   const session=sessionRef.current;
   useEffect(()=>{
     const controller=new AbortController();
@@ -173,7 +181,7 @@ export function useResearchRuntime({campaign,data,setData}){
     return()=>{controller.abort();session.abortPending();};
   },[session]);
   useEffect(()=>{
-    if(!runtime.available||!campaign?.id)return;
+    if(!enabled||!runtime.available||!campaign?.id)return;
     const id=campaign.id,lease=session.activate(id),controller=new AbortController();
     let retry,connection;
     async function connect(){
@@ -181,7 +189,7 @@ export function useResearchRuntime({campaign,data,setData}){
       try{
         session.report(id,lease,{status:'connecting',connected:false,error:null});
         await session.ensure(id,lease);if(!session.isCurrent(lease))return;
-        const url=new URL(`${API}/campaigns/${encodeURIComponent(id)}/stream`,window.location.origin);url.protocol=url.protocol==='https:'?'wss:':'ws:';url.searchParams.set('cursor',String(session.cursorFor(id)));
+        const url=new URL(`${API}/campaigns/${encodeURIComponent(id)}/stream`,window.location.origin);url.protocol=url.protocol==='https:'?'wss:':'ws:';url.searchParams.set('cursor',String(session.cursorFor(id)));if(scope)url.searchParams.set('workspace',scope);
         connection=new WebSocket(url);
         connection.onopen=()=>session.report(id,lease,{status:'connected',connected:true,error:null,message:null});
         connection.onmessage=event=>{if(!session.isCurrent(lease))return;try{session.ingest(JSON.parse(event.data),id,lease);}catch{session.report(id,lease,{error:'An event could not be read. Reconnecting from the last cursor.'});connection.close();}};
@@ -192,9 +200,9 @@ export function useResearchRuntime({campaign,data,setData}){
     connect();
     const reconcile=setInterval(()=>{
       // Do not overwrite local work while ensure() waits for admitted trials.
-      if(session.isCurrent(lease)&&session.has(id))requestRuntime(`/campaigns/${encodeURIComponent(id)}`,null,controller.signal).then(result=>{if(session.isCurrent(lease))session.ingest(result,id,lease);}).catch(()=>{});
+      if(session.isCurrent(lease)&&session.has(id))requestRuntime(`/campaigns/${encodeURIComponent(id)}`,null,controller.signal,scope).then(result=>{if(session.isCurrent(lease))session.ingest(result,id,lease);}).catch(()=>{});
     },15000);
     return()=>{clearTimeout(retry);clearInterval(reconcile);controller.abort();session.deactivate(lease);if(connection){connection.onclose=null;connection.close();}};
-  },[runtime.available,campaign?.id,session]);
+  },[enabled,runtime.available,campaign?.id,session]);
   return {...runtime,command:(id,action,extra)=>runtime.available?session.command(id,action,extra):Promise.resolve(null),has:session.has};
 }

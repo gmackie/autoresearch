@@ -1,15 +1,51 @@
-# Deployment guide
+# Portable deployment guide
 
-The workspace supports local simulation and an authenticated Cloudflare runtime. The owner-private prototype uses a Site Worker proxy and separately deployed CampaignDO/TrialDO classes. Agents and trial measurements remain simulated.
+Updated December 10, 2026. This repository includes a measured retrieval research workspace, a separate synthetic demonstration mode, authenticated shared Durable Object state, a research MCP adapter and optional external runner/delivery protocols. This guide contains no account-specific deployment identifiers or credentials. It replaces the private deployment record in portable source exports.
 
-## Reproduce the source
+## Reproduce and verify
 
-From the research workspace package root (apps/research-workspace in the GitHub repository), run npm ci, then npm run build, then npm run check. Node 24 is the recommended test runtime. The build works without a private Sites identity; registering a Site supplies its hosting manifest. Generated bundles, credentials, account identifiers, and private hosting metadata are not part of this export.
+From `apps/research-workspace` in the GitHub repository, or the root of a restored source checkout, use Node 24 and the committed lockfile:
 
-## Deploy the runtime
+```sh
+npm ci
+npm run check:all
+```
 
-Copy backend/wrangler.example.jsonc to a local deployment configuration, choose your Worker name/account, and provision the CampaignDO and TrialDO bindings with the v1 SQLite migration. Set a random RESEARCH_SERVICE_TOKEN as a Worker secret. Set the matching secret and RESEARCH_BACKEND_ORIGIN on the authenticated UI proxy. Preserve the namespace identities for subsequent code releases. Do not run a fresh-namespace migration as a routine UI update.
+This builds the application and Site Worker, runs focused source checks, then exercises disposable SQLite/workerd runtimes with external traffic disabled. The build works without a private Sites identity; registering a Site supplies its own hosting manifest. Generated bundles, credentials, private hosting metadata and local runtime databases are excluded from the portable export. `SOURCE-MANIFEST.json` records file hashes, the source commit and whether the source was dirty at export time.
 
-The proxy in worker/index.js relies on the hosting platform's verified visitor header. A different host needs its own authenticated identity adapter before exposing APIs. It must strip caller-supplied identity headers and enforce tenant authorization. The backend service token is not a browser credential.
+Local workerd defaults to compatibility date `2026-11-25`. The deployment example targets `2026-12-06`. Use `RESEARCH_TEST_COMPATIBILITY_DATE` only for a date supported by the installed workerd and record the actual date; one target is not proof of the other.
 
-Read [BACKEND.md](BACKEND.md) for implemented routes and guarantees, [PRODUCTION-CHECKLIST.md](PRODUCTION-CHECKLIST.md) for release gates, and [CLOSEOUT.md](CLOSEOUT.md) for observed checks and remaining limitations. Real runners, durable workspace discovery, and production multi-tenant authorization are planned rather than supplied by this prototype.
+## Deploy the research backend
+
+Start with `backend/wrangler.example.jsonc`, choosing the intended account and Worker name in your private deployment configuration. Create or preserve these bindings:
+
+| Binding | Exported class | Initial migration |
+| --- | --- | --- |
+| CAMPAIGNS | CampaignDO | v1 |
+| TRIALS | TrialDO | v1 |
+| WORKSPACES | WorkspaceDO | v2 |
+| DELIVERIES | DeliveryDO | v3 |
+
+All four classes use SQLite storage. For a new deployment, apply the documented migration sequence. For an existing v1 deployment, retain the original namespaces and add WorkspaceDO and DeliveryDO through the supported additive migration mechanism. Do not recreate namespaces during a routine code update. Keep all established classes exported in a rollback build.
+
+Set a randomly generated `RESEARCH_SERVICE_TOKEN` of at least 32 characters as a Worker secret. Set the matching secret and HTTPS `RESEARCH_BACKEND_ORIGIN` on the authenticated UI proxy. Never put values in source, URLs, browser configuration or logs. Deploy the backend before the UI that requires its new API paths.
+
+The proxy in `worker/index.js` relies on the hosting platform's verified visitor identity. A different host needs a verified identity adapter that strips caller-supplied identity headers before exposing the API. The backend combines the service credential with the trusted subject, workspace membership and action policy. The service token is not a browser or MCP client credential.
+
+## Runtime modes and optional services
+
+The owned benchmark is installed and executes actual retrieval cases. It pins dataset/scorer/harness/baseline identity, produces real observations and exact artifact receipts, and supports sequential, parallel and island candidate lanes. Validated private workspace datasets use the same evaluator. Unbound metrics are unavailable; uploading a goal does not install executable scorer code.
+
+Synthetic mode remains available for demonstration and is labeled explicitly. A missing external service never causes a real campaign to fall back to synthetic results. Owned execution performs no paid model call; external provider charge is zero while infrastructure billing remains unpriced.
+
+An external runner requires `RESEARCH_RUNNER` and `RESEARCH_RUNNER_TOKEN`. Optional model proposals require `RESEARCH_PROPOSER`, its token, a server model allowlist and bounded price/usage policy. Source, Verify, open-approval and Flightdeck adapters each require their documented service binding and separate secret. The protocols perform capability checks and preserve ambiguous-operation identity. Missing delivery configuration persists a blocked handoff. See [RUNNERS.md](RUNNERS.md) and [DELIVERY.md](DELIVERY.md).
+
+No default deployment binds an invented provider, merges a repository or rolls out production. An approved exact candidate may request a draft, verification, evidence approval or preview through a configured receiver. That downstream receipt is distinct from research eligibility and approval.
+
+## Publish and operate
+
+Publish the UI under the intended private audience. Configure the hosting platform's MCP capability and OAuth protection, then verify discovery, tools, trial tasks and subscriptions using the deployed endpoint. Local MCP protocol tests do not establish that the hosting platform has provisioned OAuth successfully.
+
+Verify an authenticated workspace, a bounded measured trial, its receipt and observations, reload/reconnect, member authorization and final holdout/review behavior. Record the source commit, artifact hash, backend version, UI version and exact hosted observations together in the deployment's private release record. A public health response proves reachability only.
+
+Use [IMPLEMENTATION-STATUS.md](IMPLEMENTATION-STATUS.md) for implemented capability boundaries, [PRODUCTION-CHECKLIST.md](PRODUCTION-CHECKLIST.md) for release gates, and [OPERATIONS.md](OPERATIONS.md) for migration, rollback, credential rotation, unknown usage, stuck delivery, retention and restoration. The verified local restore boundary is process restart with the same persisted SQLite data; disaster recovery after namespace or account loss needs a separate deployment-specific exercise.

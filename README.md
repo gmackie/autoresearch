@@ -2,9 +2,11 @@
 
 ## Research workspace
 
-The standalone UI and Cloudflare coordination prototype live in **[apps/research-workspace](apps/research-workspace)**. It supports ranked goals (primary through quaternary and beyond), custom goals and guardrails, optional iteration caps, swarm configuration, live experiment monitoring, and research evidence views. CampaignDO and TrialDO coordination is implemented; agent execution and measurements are currently simulated.
+The standalone application in **[apps/research-workspace](apps/research-workspace)** now runs measured retrieval hill climbs with ranked goals, optional iteration limits, hard guardrails, parallel and island search, live dashboards, reproducible evidence, and shared reviews. WorkspaceDO, CampaignDO, TrialDO and DeliveryDO persist workspace policy, experiment coordination, actual evaluations and approved delivery intents. The UI distinguishes measured evaluation from its retained simulation mode.
 
-Start with the [workspace README](apps/research-workspace/README.md), [detailed implementation plan](apps/research-workspace/docs/IMPLEMENTATION-PLAN.md), and [verification and closeout record](apps/research-workspace/docs/CLOSEOUT.md). The [production checklist](apps/research-workspace/docs/PRODUCTION-CHECKLIST.md) covers reproducible checks and deployment boundaries.
+Start with the [workspace README](apps/research-workspace/README.md), [implementation status](apps/research-workspace/docs/IMPLEMENTATION-STATUS.md), [detailed P0–P7 plan](apps/research-workspace/docs/IMPLEMENTATION-PLAN.md), and [closeout record](apps/research-workspace/docs/CLOSEOUT.md). The [operating runbook](apps/research-workspace/docs/OPERATIONS.md) and [production checklist](apps/research-workspace/docs/PRODUCTION-CHECKLIST.md) document setup, verification, recovery and current limits. The [MCP server](apps/research-workspace/docs/MCP.md) exposes research tools, resources, tasks and subscriptions through the same authorization boundary.
+
+The first real harness evaluates owned or registered private retrieval datasets. External model runners and Source, Verify, open-approval and Flightdeck receivers require configured service bindings and credentials. Local recovery checks are recorded separately from production scale, provider billing and disaster recovery gates.
 
 The original training project continues below and in the repository root.
 

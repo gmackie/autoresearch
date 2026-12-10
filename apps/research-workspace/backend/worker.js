@@ -1,13 +1,22 @@
 import { DurableObject } from 'cloudflare:workers';
+import { WorkspaceDO } from './workspace.js';
+import { trustedIdentity, workspaceName, campaignName, trialName, internalRequest } from './auth.js';
+export { WorkspaceDO };
+export { DeliveryDO } from './delivery-do.js';
+import { createBenchmarkCampaignDefinition, evaluateBenchmarkCandidate, benchmarkCapabilities } from './scientific.js';
+import { DELIVERY_TARGETS, deliveryConfiguration } from './delivery.js';
+import { resolveRunner, prepareRunnerAssignment, runBenchmarkTrial, submitRunner, pollRunner, cancelRunner, reconcileRunnerUsage } from './runner.js';
 import {
   upgradeResearchState, createResearchCampaign, admitTrial, advanceTrialRecord,
-  settleTrial, setCampaignExecution, applyContractChange, ENGINE_VERSION,
+  settleTrial, setCampaignExecution, applyContractChange, isMeasuredCampaign, reconcileTrialUsage, cancelResearchTrial, explainObjectiveComparison, ENGINE_VERSION,
 } from '../src/research-engine.js';
 
-// Coordination is durable; all proposals, agents, scores, case results and costs
-// produced by this implementation are synthetic. No model or evaluator is run.
+// Workspace, search and per-trial coordination are durable. Runner mode is
+// explicit: fixture simulation, owned measured benchmark, or authenticated service.
 const BODY_LIMIT = 512 * 1024;
 const CAMPAIGN_CAPACITY = 5000;
+const MEASURED_CAPACITY = 128;
+const capacityFor = campaign => isMeasuredCampaign(campaign) ? MEASURED_CAPACITY : CAMPAIGN_CAPACITY;
 const EVENT_RETENTION = 1024;
 const REPLAY_LIMIT = 256;
 const OUTBOX_BATCH = 4;
@@ -21,10 +30,11 @@ const encoder = new TextEncoder();
 const RUNTIME = Object.freeze({
   schema: 'autoresearch.runtime.v1', coordination: 'cloudflare-durable-objects',
   engineVersion: ENGINE_VERSION,
-  runner: 'synthetic', mode: 'synthetic-prototype', realEvaluations: false,
-  classes: ['CampaignDO', 'TrialDO'], maxCampaignTrials: CAMPAIGN_CAPACITY,
+  runner: 'mixed', mode: 'durable-workspace', realEvaluations: true, availableRunners: ['synthetic','benchmark'],
+  classes: ['WorkspaceDO', 'CampaignDO', 'TrialDO', 'DeliveryDO'], maxCampaignTrials: CAMPAIGN_CAPACITY, maxMeasuredCampaignTrials: MEASURED_CAPACITY,
   maxRequestBytes: BODY_LIMIT, eventRetention: EVENT_RETENTION, replayLimit: REPLAY_LIMIT,
-  note: 'Live Durable Object coordination; simulated research, agents, evidence and spend.',
+  workspace: true, durableReviews: true, tenantScoped: true,
+  note: 'Durable workspace coordination with explicit synthetic and measured runner modes.',
 });
 
 class HttpError extends Error {
@@ -35,10 +45,10 @@ const isObject = value => value !== null && typeof value === 'object' && !Array.
 const json = (body, status = 200) => new Response(JSON.stringify(body), {
   status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' },
 });
-const result = body => ({ ok: true, mode: 'synthetic-prototype', runtime: RUNTIME, ...body });
+const result = body => ({ ok: true, mode: 'durable-workspace', runtime: RUNTIME, ...body });
 function errorResponse(error) {
   // Do not serialize upstream bodies, credentials, storage internals or stacks.
-  return json({ ok: false, mode: 'synthetic-prototype', error: error instanceof HttpError ? error.message : 'Runtime operation failed; retry with the same idempotency key.' }, error instanceof HttpError ? error.status : 500);
+  return json({ ok: false, mode: 'durable-workspace', error: error instanceof HttpError ? error.message : 'Runtime operation failed; retry with the same idempotency key.' }, error instanceof HttpError ? error.status : 500);
 }
 
 async function readJson(request, limit = BODY_LIMIT) {
@@ -93,42 +103,72 @@ async function authorized(request, secret) {
   return crypto.subtle.timingSafeEqual(actual, expected);
 }
 
-function internalRequest(path, body) {
-  return new Request(`https://durable.internal${path}`, {
-    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body),
-  });
+async function workspaceIdentity(request, env, required = 'viewer') {
+  const identity = await trustedIdentity(request);
+  if (identity.error) fail(identity.status, identity.error);
+  if (!env.WORKSPACES) fail(503, 'Workspace storage is unavailable.');
+  const stub = env.WORKSPACES.getByName(workspaceName(identity.workspaceId));
+  const bootstrap = await stub.fetch(internalRequest('/bootstrap', identity));
+  if (!bootstrap.ok) { const denied = await bootstrap.json(); fail(bootstrap.status, denied.error || 'Workspace access denied.'); }
+  const response = await stub.fetch(internalRequest('/authorize', { actor: identity.actor, required }));
+  if (!response.ok) { const denied = await response.json(); fail(response.status, denied.error || 'Workspace access denied.'); }
+  return { ...identity, role: (await response.json()).role, stub };
 }
-const campaignName = id => `campaign:${id}`;
-const trialName = (campaignId, trialId) => `trial:${campaignId}:${trialId}`;
 
 export default {
   async fetch(request, env) {
     try {
       const url = new URL(request.url);
-      if (url.pathname === '/health' && request.method === 'GET') return json({ ok: true, service: 'autoresearch-lab-runtime', runner: 'synthetic' });
+      if (url.pathname === '/health' && request.method === 'GET') return json({ ok: true, service: 'autoresearch-lab-runtime', workspace: true, runners: ['synthetic','benchmark','service'] });
       if (!url.pathname.startsWith('/api/')) return json({ ok: false, error: 'Not found.' }, 404);
       if (!await authorized(request, env.RESEARCH_SERVICE_TOKEN)) return json({ ok: false, error: 'Unauthorized.' }, 401);
-      if (url.pathname === '/api/runtime' && request.method === 'GET') return json(result({}));
-      const match = /^\/api\/campaigns\/([A-Za-z0-9_-]{1,80})(?:\/(commands|stream))?$/.exec(url.pathname);
+      const write = !['GET','HEAD'].includes(request.method);
+      const identity = await workspaceIdentity(request, env, write ? 'editor' : 'viewer');
+      if (url.pathname === '/api/runtime' && request.method === 'GET') {
+        const service=typeof env.RESEARCH_RUNNER?.fetch==='function'&&typeof env.RESEARCH_RUNNER_TOKEN==='string'&&env.RESEARCH_RUNNER_TOKEN.length>=32;
+        const proposer=typeof env.RESEARCH_PROPOSER?.fetch==='function'&&typeof env.RESEARCH_PROPOSER_TOKEN==='string'&&env.RESEARCH_PROPOSER_TOKEN.length>=32;
+        const capabilities={runners:[{kind:'synthetic',configured:true},{kind:'benchmark',id:'owned-retrieval-v1',configured:true},{kind:'service',configured:service}],proposer:{configured:proposer,models:String(env.RESEARCH_PROPOSER_MODELS||'').split(',').map(x=>x.trim()).filter(Boolean)},delivery:Object.fromEntries(Object.keys(DELIVERY_TARGETS).map(target=>[target,deliveryConfiguration(target,env)])),datasets:{executable:true,customRunner:'benchmark',sealedSplits:true}};
+        return json(result({ workspaceId:identity.workspaceId,actor:identity.actor,role:identity.role,capabilities,runtime:{...RUNTIME,availableRunners:capabilities.runners.filter(r=>r.configured).map(r=>r.kind)} }));
+      }
+      if (url.pathname === '/api/benchmarks' && request.method === 'GET') return json(result({benchmarks:[await benchmarkCapabilities()]}));
+      const workspaceRoute = /^\/api\/workspace(?:\/(commands|stream|audit))?$/.exec(url.pathname);
+      if (workspaceRoute) {
+        const operation = workspaceRoute[1] || 'snapshot';
+        const target = new URL(`https://durable.internal/${operation}`); target.search = url.search;
+        const headers = new Headers({ 'x-research-actor': identity.actor });
+        if (operation === 'commands' && request.method === 'POST') return identity.stub.fetch(internalRequest('/commands', await readJson(request,256*1024), {'x-research-actor':identity.actor}));
+        if (request.method !== 'GET' || operation === 'commands') fail(405,'Method not allowed.');
+        if (operation === 'stream') headers.set('upgrade',request.headers.get('upgrade')||'');
+        return identity.stub.fetch(new Request(target,{headers}));
+      }
+      const handoffRoute=/^\/api\/handoffs\/([A-Za-z0-9_.:-]{1,159})(?:\/(reconcile))?$/.exec(url.pathname);
+      if(handoffRoute) {
+        if(!env.DELIVERIES)fail(503,'Delivery storage is unavailable.');
+        const stub=env.DELIVERIES.getByName(`workspace:${identity.workspaceId}:handoff:${handoffRoute[1]}`);
+        if(!handoffRoute[2]&&request.method==='GET')return stub.fetch('https://durable.internal/snapshot');
+        if(handoffRoute[2]==='reconcile'&&request.method==='POST')return stub.fetch(internalRequest('/reconcile',{workspaceId:identity.workspaceId,id:handoffRoute[1]}));
+        fail(405,'Method not allowed.');
+      }
+      const match = /^\/api\/campaigns\/([A-Za-z0-9_-]{1,80})(?:\/(commands|stream|contract|trials)(?:\/([A-Za-z0-9_-]{1,160}))?)?$/.exec(url.pathname);
       if (!match) fail(404, 'Not found.');
-      const [, id, operation] = match;
+      const [, id, operation, trialId] = match;
       if (!env.CAMPAIGNS || !env.TRIALS) fail(503, 'Durable Object bindings are unavailable.');
-      const stub = env.CAMPAIGNS.getByName(campaignName(id));
+      const stub = env.CAMPAIGNS.getByName(campaignName(id, identity.workspaceId));
       if (operation === 'stream' && request.method === 'GET') {
         if (request.headers.get('upgrade')?.toLowerCase() !== 'websocket') fail(426, 'A WebSocket upgrade is required.');
         const target = new URL('https://durable.internal/stream');
         if (url.searchParams.has('cursor')) target.searchParams.set('cursor', url.searchParams.get('cursor'));
-        // Credentials terminate here; the private binding is the internal trust boundary.
-        const headers = new Headers(request.headers);
-        headers.delete('authorization');
+        const headers = new Headers({upgrade:'websocket','x-research-actor':identity.actor,'x-research-workspace':identity.workspaceId});
         return stub.fetch(new Request(target, { method: 'GET', headers }));
       }
       if (!operation && request.method === 'GET') return stub.fetch('https://durable.internal/snapshot');
+      if (operation === 'contract' && request.method === 'GET') return stub.fetch('https://durable.internal/contract');
+      if (operation === 'trials' && trialId && request.method === 'GET') return stub.fetch(`https://durable.internal/trials/${trialId}`);
       if (!operation && request.method === 'POST') {
         const body = await readJson(request);
-        return stub.fetch(internalRequest('/initialize', { ...body, id }));
+        return stub.fetch(internalRequest('/initialize', { ...body, id, workspaceId:identity.workspaceId, actor:identity.actor }));
       }
-      if (operation === 'commands' && request.method === 'POST') return stub.fetch(internalRequest('/commands', await readJson(request, 96 * 1024)));
+      if (operation === 'commands' && request.method === 'POST') return stub.fetch(internalRequest('/commands', {...await readJson(request,96*1024),actor:identity.actor,workspaceId:identity.workspaceId}));
       fail(405, 'Method not allowed.');
     } catch (error) { return errorResponse(error); }
   },
@@ -170,7 +210,7 @@ class StoredObject extends DurableObject {
         finally { this.pendingFrames = null; }
         // Publish only after a successful transaction; no frame escapes a
         // rollback. Output gates hold sends until the writes are confirmed.
-        for (const frame of frames) this.broadcast?.(frame);
+        for (const frame of frames) { const delivery = this.broadcast?.(frame); if (delivery?.then) this.ctx.waitUntil(delivery); }
         const due = this.nextDue();
         if (due === null) await this.ctx.storage.deleteAlarm();
         else await this.ctx.storage.setAlarm(Math.max(Date.now() + 25, due));
@@ -220,6 +260,7 @@ function validateCampaignInput(body, now) {
   if (!IDENTIFIER.test(body.id || '') || !isObject(body.campaign)) fail(400, 'A valid campaign object and identifier are required.');
   if (body.campaign.id && body.campaign.id !== body.id) fail(400, 'Campaign identifier does not match the route.');
   const source = body.campaign;
+  if (isMeasuredCampaign(source) && (body.trials?.length || 0)) fail(422,'Measured campaigns cannot import client-supplied trial evidence.');
   if (!Array.isArray(source.objectives) || source.objectives.length > 16 || !Array.isArray(source.constraints) || source.constraints.length > 64) fail(400, 'Use 1–16 objectives and at most 64 constraints.');
   if (encoder.encode(JSON.stringify(source)).byteLength > 64 * 1024) fail(413, 'The campaign contract is too large.');
   let campaign;
@@ -229,22 +270,31 @@ function validateCampaignInput(body, now) {
   if (campaign.objectives.some(g => !/^[A-Za-z][A-Za-z0-9_.-]{0,79}$/.test(g.metric))) fail(422, 'Objective metric keys must be bounded identifiers.');
   if (campaign.constraints.some(g => !/^[A-Za-z][A-Za-z0-9_.-]{0,79}$/.test(g.metric) || !['<=', '>=', '<', '>', '==', '!=', 'within'].includes(g.operator) || !['string', 'number', 'boolean'].includes(typeof g.value) || (typeof g.value === 'string' && g.value.length > 2048))) fail(422, 'A constraint has an invalid metric, operator or value.');
   if (source.baseline !== undefined && (typeof source.baseline !== 'number' || !Number.isFinite(source.baseline))) fail(422, 'Baseline must be numeric.');
-  if (source.baselineMetrics !== undefined && (!isObject(source.baselineMetrics) || Object.keys(source.baselineMetrics).length > 64 || Object.values(source.baselineMetrics).some(value => typeof value !== 'number' || !Number.isFinite(value)))) fail(422, 'Baseline metrics must be a bounded numeric object.');
-  const trials = body.trials ?? [];
+  if (source.baselineMetrics !== undefined && (!isObject(source.baselineMetrics) || Object.keys(source.baselineMetrics).length > 64 || Object.values(source.baselineMetrics).some(value => !(typeof value === 'boolean' || typeof value === 'number' && Number.isFinite(value))))) fail(422, 'Baseline metrics must contain bounded finite measurements.');
+  let trials = body.trials ?? [];
   if (!Array.isArray(trials) || trials.length > CAMPAIGN_CAPACITY) fail(422, 'Campaign trial capacity exceeded.');
   const seen = new Set(), sequences = new Set();
   for (const trial of trials) {
     if (!isObject(trial) || !/^[A-Za-z0-9_-]{1,160}$/.test(trial.id || '') || trial.campaign !== body.id || seen.has(trial.id)) fail(422, 'Imported trial identities must be unique and belong to the campaign.');
     seen.add(trial.id);
-    if (!Number.isSafeInteger(trial.seq) || trial.seq < 1 || sequences.has(trial.seq)) fail(422, 'Imported trial sequences must be unique positive integers.');
+    if (!Number.isSafeInteger(trial.seq) || trial.seq < 1 || trial.seq > CAMPAIGN_CAPACITY || sequences.has(trial.seq)) fail(422, 'Imported trial sequences must be unique positive integers.');
     sequences.add(trial.seq);
     if (trial.phase ? !TERMINAL.has(trial.phase) : !Number.isFinite(trial.score)) fail(409, 'Pause local admissions and finish active local trials before initializing the remote campaign.');
     if (!Number.isFinite(trial.cost) || trial.cost < 0 || encoder.encode(JSON.stringify(trial)).byteLength > 64 * 1024) fail(422, 'Imported trial cost or size is invalid.');
   }
+  // Canonical IDs prevent imported fixture records from colliding with a
+  // different campaign's review/evidence keys, even before projection arrives.
+  const importedIds=new Map(trials.map(t=>[t.id,`${body.id}-try-${String(t.seq).padStart(4,'0')}`]));
+  trials=trials.map(t=>{
+    const {receipt,scientificEvidence,holdoutEvidence,candidate,candidateArtifact,parentCandidate,checkpoint,usageSettlement,artifacts,digest,schema,...fixture}=t;
+    return {...fixture,id:importedIds.get(t.id),...(t.id!==importedIds.get(t.id)?{importedSourceId:t.id}:{}),parent:importedIds.get(t.parent)||t.parent||'baseline',mode:'synthetic',synthetic:true,runnerKind:'synthetic',holdoutMode:'synthetic'};
+  });
   // Only terminal fixture evidence may be imported. Server-owned admission,
   // reservation, lease and execution state is always constructed afresh.
-  const metadata = ['baseline', 'baselineMetrics', 'dataset', 'cases', 'holdoutCases', 'contractId', 'datasetVersion', 'harness', 'scorers', 'holdoutDataset', 'holdoutVersion', 'owner', 'icon'];
+  const metadata = ['baseline', 'baselineMetrics', 'dataset', 'cases', 'holdoutCases', 'contractId', 'datasetVersion', 'harness', 'scorers', 'holdoutDataset', 'holdoutVersion', 'owner', 'icon', 'runner', 'scientificContract', 'scientificContractDigest', 'baselineArtifact', 'datasetId'];
   for (const key of metadata) if (source[key] !== undefined) campaign[key] = source[key];
+  if(!isMeasuredCampaign(source)){delete campaign.scientificContract;delete campaign.scientificContractDigest;delete campaign.baselineArtifact;campaign.runner={kind:'synthetic'};}
+  campaign.workspaceId = body.workspaceId || null;
   campaign.spent = Number(trials.reduce((sum, trial) => sum + trial.cost, 0).toFixed(4));
   campaign.iterations = trials.length;
   campaign.execution = { enabled: false, startedAt: null, pausedAt: now, stopReason: null, epoch: 1 };
@@ -252,7 +302,7 @@ function validateCampaignInput(body, now) {
   campaign.reservations = {};
   campaign.requestIds = {};
   campaign.settled = Object.fromEntries(trials.map(trial => [trial.id, true]));
-  return upgradeResearchState({ campaigns: [campaign], trials, events: [], eventLog: [], agents: [], annotations: {}, reviews: {} }, now);
+  return { ...upgradeResearchState({ campaigns: [campaign], trials, events: [], eventLog: [], agents: [], annotations: {}, reviews: {} }, now), workspaceId: body.workspaceId || null };
 }
 
 function publicCampaign(campaign) {
@@ -295,36 +345,53 @@ export class CampaignDO extends StoredObject {
     const campaign = state.campaigns[0];
     const added = (state.eventLog || []).filter(e => e.sequence > (previous?.campaigns[0]?.sequence || 0));
     const frame = {
-      type: 'event', mode: 'synthetic-prototype', cursor,
-      event: added.at(-1) || { type, at: now, campaign: campaign.id, mode: 'synthetic' },
+      type: 'event', mode: isMeasuredCampaign(campaign)?'measured':'synthetic-prototype', cursor,
+      event: added.at(-1) || { type, at: now, campaign: campaign.id, mode: isMeasuredCampaign(campaign)?'measured':'synthetic' },
       patch: { campaign: publicCampaign(campaign), trials: changed, ...(changed.length === 1 ? { trial: changed[0] } : {}), agents: state.agents, events: state.events, eventLogAdded: added },
     };
     this.sql.exec('INSERT INTO frames (cursor, body) VALUES (?, ?)', cursor, JSON.stringify(frame));
     this.sql.exec('DELETE FROM frames WHERE cursor <= ?', cursor - EVENT_RETENTION);
     this.pendingFrames.push(frame);
-  }
-  broadcast(frame) {
-    for (const socket of this.ctx.getWebSockets()) {
-      try { socket.send(JSON.stringify(frame)); socket.serializeAttachment({ cursor: frame.cursor }); }
-      catch { try { socket.close(1011, 'Reconnect to replay committed events.'); } catch { /* closed */ } }
+    if (state.workspaceId) {
+      const latest = state.trials.filter(t => !ACTIVE.has(t.phase)).slice(-25);
+      const projected = [...latest,...state.trials.filter(t => ACTIVE.has(t.phase))].map(t => { const {caseScores,observations,baselineObservations,scientificEvidence,holdoutEvidence,artifacts,receipt,...summary}=t; return summary; });
+      this.enqueue(`project:${cursor}`,{kind:'project',workspaceId:state.workspaceId,campaign:publicCampaign(campaign),trials:projected,agents:state.agents,events:(state.events||[]).slice(0,8),cursor},now);
     }
+  }
+  async socketAuthorized(socket) {
+    const attachment = socket.deserializeAttachment();
+    const workspaceId = this.read('state')?.workspaceId;
+    if (!workspaceId || !attachment?.actor || attachment.workspaceId !== workspaceId || !this.env.WORKSPACES) return false;
+    const response = await this.env.WORKSPACES.getByName(workspaceName(workspaceId)).fetch(internalRequest('/authorize',{actor:attachment.actor,required:'viewer'}));
+    await response.body?.cancel(); return response.ok;
+  }
+  async broadcast(frame) {
+    await Promise.all(this.ctx.getWebSockets().map(async socket => {
+      try {
+        if (!await this.socketAuthorized(socket)) { socket.send(JSON.stringify({type:'access.revoked'})); socket.close(1008,'Workspace access unavailable.'); return; }
+        const attachment=socket.deserializeAttachment();
+        if ((attachment?.cursor || 0) >= frame.cursor) return;
+        socket.send(JSON.stringify(frame)); socket.serializeAttachment({...attachment,cursor:frame.cursor});
+      } catch { try { socket.close(1011, 'Reconnect to replay committed events.'); } catch {} }
+    }));
   }
   enqueueTrial(trial, campaign, kind = 'initialize') {
     // Pin only the evaluator contract and admission-time incumbent. Coordinator
     // reservation maps/frontiers must not grow every cross-object message.
-    const runnerCampaign = Object.fromEntries(['id', 'name', 'scope', 'objectives', 'constraints', 'selectionStrategy', 'baseline', 'baselineMetrics', 'bestPrimary', 'bestMetrics', 'swarm', 'execution'].map(key => [key, campaign[key]]));
-    this.enqueue(`${kind}:${trial.id}:${campaign.execution.epoch}`, { kind, campaign: runnerCampaign, trial, epoch: campaign.execution.epoch });
+    const runnerCampaign = Object.fromEntries(['id', 'name', 'scope', 'objectives', 'constraints', 'selectionStrategy', 'baseline', 'baselineMetrics', 'bestPrimary', 'bestMetrics', 'swarm', 'execution', 'runner', 'scientificContract', 'scientificContractDigest', 'baselineArtifact', 'bestCandidateArtifact'].map(key => [key, campaign[key]]));
+    this.enqueue(`${kind}:${trial.id}:${campaign.execution.epoch}`, { kind, campaign: runnerCampaign, trial, epoch: campaign.execution.epoch, workspaceId: this.read('state')?.workspaceId || null, ...(kind==='initialize'&&this.read('dataset')?{dataset:this.read('dataset')}: {}) });
   }
   pump(input, now) {
     let state = input;
     for (const trial of input.trials.filter(t => ACTIVE.has(t.phase) && t.leaseExpiresAt <= now)) {
-      state = settleTrial(state, { ...trial, phase: 'failed', percent: 100, finishedAt: now, cost: 0, eligible: false, rationale: 'Synthetic runner lease expired; no result was charged.' }, now);
+      const c=state.campaigns[0],measured=isMeasuredCampaign(c),known=!measured||c.runner?.kind==='benchmark';
+      state = settleTrial(state, { ...trial, phase: 'failed', percent: 100, finishedAt: now, cost: 0, eligible: false, rationale: measured?'Runner lease expired; any unresolved external charge remains reserved.':'Synthetic runner lease expired; no result was charged.',...(measured?{usageSettlement:{status:known?'reconciled':'unknown',chargedUsd:known?0:null,scope:'external-runner-charges',platformCompute:'unpriced'}}:{}) }, now);
       this.enqueueTrial({ ...trial, phase: 'failed', finishedAt: now }, state.campaigns[0], 'cancel');
     }
     let campaign = state.campaigns[0];
     if (!campaign.execution.enabled) return state;
     for (let i = 0; i < campaign.swarm.maxInFlight; i++) {
-      let reason = state.trials.length >= CAMPAIGN_CAPACITY ? 'Service capacity reached (5,000 stored trials); create a new campaign to continue.' : null;
+      let reason = state.trials.length >= capacityFor(campaign) ? `Service capacity reached (${capacityFor(campaign)} stored ${isMeasuredCampaign(campaign)?'measured':'synthetic'} trials); create a new campaign to continue.` : null;
       let admitted;
       if (!reason) {
         const serial = (this.read('admissionSerial') || 0) + 1;
@@ -361,13 +428,42 @@ export class CampaignDO extends StoredObject {
     try {
       const url = new URL(request.url);
       if (request.method === 'GET' && url.pathname === '/snapshot') return json(this.snapshot());
-      if (request.method === 'GET' && url.pathname === '/stream') return this.stream(request);
+      if (request.method === 'GET' && url.pathname === '/contract') { const c=this.load()?.campaigns[0]; if(!c)fail(404,'Campaign not found.'); return json(result({contract:c.scientificContract||null,baselineArtifact:c.baselineArtifact||null,mode:isMeasuredCampaign(c)?'measured':'synthetic'})); }
+      const trialPath=/^\/trials\/([A-Za-z0-9_-]{1,160})$/.exec(url.pathname);
+      if (request.method === 'GET' && trialPath) { const trial=this.load()?.trials.find(t=>t.id===trialPath[1]);if(!trial)fail(404,'Trial not found.');return json(result({trial})); }
+      if (request.method === 'GET' && url.pathname === '/stream') return await this.stream(request);
       if (request.method !== 'POST') fail(404, 'Not found.');
       const body = await readJson(request);
       if (url.pathname === '/initialize') {
+        let dataset;
+        if(body.campaign?.datasetId) {
+          if(body.campaign.runner?.kind!=='benchmark')fail(422,'Workspace datasets currently execute with the owned benchmark runner.');
+          if(typeof body.campaign.datasetId!=='string'||body.campaign.datasetId.length>160)fail(422,'Invalid dataset identifier.');
+          const response=await this.env.WORKSPACES.getByName(workspaceName(body.workspaceId)).fetch(internalRequest('/dataset-record',{id:body.campaign.datasetId}));
+          if(!response.ok)fail(response.status,'Dataset not found in this workspace.');
+          const saved=(await response.json()).record;if(!saved.executable||!saved.definition)fail(422,'Dataset is not validated for execution.');dataset=saved.definition;
+        }
+        if(isMeasuredCampaign(body.campaign)) {
+          try {
+            const requested=body.campaign.runner;
+            resolveRunner(body.campaign,this.env);
+            // Every supported measured adapter executes the owned retrieval
+            // schema. Neither a client-supplied baseline nor its claimed digest
+            // can substitute for independent server evaluation of that baseline.
+            const definition=await createBenchmarkCampaignDefinition(body.campaign,{dataset});
+            if(requested.kind==='service')definition.runner={kind:'service',id:typeof requested.id==='string'&&KEY.test(requested.id)?requested.id:'retrieval-service-v1',reservationUsd:requested.reservationUsd};
+            if(requested.seed!==undefined){if(!Number.isSafeInteger(requested.seed)||requested.seed<0||requested.seed>2147483647)fail(422,'Runner seed must be a bounded nonnegative integer.');definition.runner.seed=requested.seed;}
+            body.campaign=definition;
+          } catch(error){fail(422,error.message);}
+        }
         const next = validateCampaignInput(body, Date.now());
+        if(body.workspaceId) {
+          const reserved=await this.env.WORKSPACES.getByName(workspaceName(body.workspaceId)).fetch(internalRequest('/reserve-campaign',{id:body.id,actor:body.actor}));
+          if(!reserved.ok){const rejected=await reserved.json();fail(reserved.status,rejected.error||'Workspace capacity is unavailable.');}
+        }
         const created = await this.mutate(() => {
           if (this.read('state')) return false;
+          if(dataset)this.write('dataset',dataset);
           this.persist(null, next, 'campaign.initialized');
           return true;
         });
@@ -375,13 +471,26 @@ export class CampaignDO extends StoredObject {
       }
       if (url.pathname === '/commands') return json(await this.command(body));
       if (url.pathname === '/trial-update') return json(await this.trialUpdate(body));
+      if (url.pathname === '/usage-update') { const updated=await this.mutate(()=>{const prior=this.load();if(!prior)fail(404,'Campaign not found.');let next;try{next=reconcileTrialUsage(prior,body.receipt);}catch(error){fail(409,error.message);}if(next!==prior)this.persist(prior,next,'usage.reconciled');return result({accepted:true});});return json(updated); }
       fail(404, 'Not found.');
     } catch (error) { return errorResponse(error); }
   }
   async command(body) {
-    if (!['start', 'pause', 'stop', 'step', 'configure'].includes(body.action) || typeof body.idempotencyKey !== 'string' || !KEY.test(body.idempotencyKey)) fail(422, 'Use a supported action and a 1–128 character idempotency key.');
-    const digest = await crypto.subtle.digest('SHA-256', encoder.encode(JSON.stringify({ action: body.action, contract: body.contract ?? null })));
+    if (!['start', 'pause', 'stop', 'step', 'configure', 'holdout', 'cancel-trial', 'reconcile-usage'].includes(body.action) || typeof body.idempotencyKey !== 'string' || !KEY.test(body.idempotencyKey)) fail(422, 'Use a supported action and a 1–128 character idempotency key.');
+    const digest = await crypto.subtle.digest('SHA-256', encoder.encode(JSON.stringify({ action: body.action, contract: body.contract ?? null, trialId:body.trialId??null, actor:body.actor??null })));
     const requestHash = [...new Uint8Array(digest)].map(byte => byte.toString(16).padStart(2, '0')).join('');
+    let heldout;
+    if(body.action==='holdout') {
+      const prior=this.sql.exec('SELECT body FROM commands WHERE key = ?',body.idempotencyKey).toArray()[0];
+      if(prior) {const record=JSON.parse(prior.body);if(record.requestHash!==requestHash)fail(409,'This idempotency key was already used for a different command.');return {...this.snapshot(),command:{...record,replayed:true}};}
+      const state=this.load(),campaign=state?.campaigns[0],trial=state?.trials.find(t=>t.id===body.trialId);
+      if(!trial||trial.phase!=='completed'||!trial.eligible||!trial.candidate)fail(409,'Select an eligible completed measured candidate.');
+      if(campaign.runner?.kind!=='benchmark')fail(422,'Sealed evaluation is available for the owned benchmark.');
+      if(campaign.execution.enabled||state.trials.some(t=>ACTIVE.has(t.phase)))fail(409,'Pause the search and let active trials finish before releasing holdout evidence.');
+      if(campaign.holdoutTrialId&&campaign.holdoutTrialId!==trial.id)fail(409,'This campaign already released its holdout for another candidate.');
+      try{heldout=await evaluateBenchmarkCandidate({contract:campaign.scientificContract,candidate:trial.candidate,split:'holdout',authorizeHoldout:true,dataset:this.read('dataset')||undefined});}catch(error){fail(422,error.message);}
+      heldout={evidence:heldout,trialId:trial.id,candidateDigest:trial.candidate.digest,contractDigest:campaign.scientificContract.digest};
+    }
     const command = await this.mutate(() => {
       const duplicate = this.sql.exec('SELECT action, body FROM commands WHERE key = ?', body.idempotencyKey).toArray()[0];
       if (duplicate) {
@@ -392,19 +501,40 @@ export class CampaignDO extends StoredObject {
       const original = this.load();
       if (!original) fail(404, 'Campaign not found.');
       const now = Date.now(), id = original.campaigns[0].id;
-      let state = original, reason = null;
+      let state = original, reason = null, admittedTrialId = null;
+      if(['start','step'].includes(body.action)&&original.campaigns[0].holdoutTrialId)fail(409,'Holdout evidence has been released. Fork a new experiment before continuing search.');
+      if(['start','step'].includes(body.action))try{resolveRunner(original.campaigns[0],this.env);}catch(error){fail(422,error.message);}
       if (body.action === 'configure') {
         if (original.trials.some(trial => ACTIVE.has(trial.phase))) fail(409, 'Pause admissions and let active trials finish before changing the contract.');
         const checked = validateCampaignInput({ id, campaign: body.contract }, now).campaigns[0];
+        if(isMeasuredCampaign(original.campaigns[0])) {
+          const before=original.campaigns[0],identity=c=>JSON.stringify([c.scope,c.objectives,c.constraints,c.selectionStrategy]);
+          if(identity(before)!==identity(checked)||body.contract.scientificContractDigest&&body.contract.scientificContractDigest!==before.scientificContract?.digest||body.contract.runner&&JSON.stringify(body.contract.runner)!==JSON.stringify(before.runner)||body.contract.datasetId!==undefined&&body.contract.datasetId!==before.datasetId)fail(409,'Create a new experiment to change a measured scientific contract. Limits and agent concurrency may be updated independently.');
+        }
         const configured = applyContractChange(original, id, checked.optimization, now);
         if (configured.forked) fail(409, 'Create a new campaign for a changed evaluation contract.');
         state = configured.state;
+      } else if(body.action==='holdout') {
+        const trial=original.trials.find(t=>t.id===body.trialId),campaign=original.campaigns[0];
+        if(!trial||trial.candidate?.digest!==heldout.candidateDigest||campaign.scientificContract?.digest!==heldout.contractDigest||campaign.execution.enabled||original.trials.some(t=>ACTIVE.has(t.phase)))fail(409,'Campaign changed during held-out evaluation.');
+        if(campaign.holdoutTrialId&&campaign.holdoutTrialId!==trial.id)fail(409,'Holdout already released for another candidate.');
+        state=structuredClone(original);const nextTrial=state.trials.find(t=>t.id===trial.id);
+        const comparison=explainObjectiveComparison(campaign,{metrics:heldout.evidence.metrics,eligible:heldout.evidence.eligible},{id:'heldout-baseline',metrics:heldout.evidence.baselineMetrics});
+        const passed=heldout.evidence.eligible&&['better','equal'].includes(comparison.outcome);
+        Object.assign(nextTrial,{holdout:passed?'passed':'failed',holdoutScore:heldout.evidence.metrics[campaign.objectives[0].metric],holdoutBaseline:heldout.evidence.baselineMetrics[campaign.objectives[0].metric],holdoutEvidence:heldout.evidence,holdoutComparison:comparison});
+        state.campaigns[0].holdoutTrialId=trial.id;state.campaigns[0].holdoutReleasedAt=now;
+      } else if(body.action==='reconcile-usage') {
+        const trial=original.trials.find(t=>t.id===body.trialId);if(!trial)fail(404,'Trial not found.');if(original.campaigns[0].runner?.kind!=='service')fail(422,'Only external runner usage needs reconciliation.');this.enqueueTrial(trial,original.campaigns[0],'reconcile');
+      } else if(body.action==='cancel-trial') {
+        const trial=original.trials.find(t=>t.id===body.trialId);if(!trial)fail(404,'Trial not found.');
+        state=cancelResearchTrial(original,id,trial.id,now);
+        if(state!==original){this.sql.exec('DELETE FROM outbox WHERE id = ?',`initialize:${trial.id}:${trial.leaseEpoch}`);this.enqueueTrial(state.trials.find(t=>t.id===trial.id),state.campaigns[0],'cancel');}
       } else if (body.action === 'step') {
-        if (state.trials.length >= CAMPAIGN_CAPACITY) reason = 'Service capacity reached (5,000 stored trials).';
+        if (state.trials.length >= capacityFor(state.campaigns[0])) reason = `Service capacity reached (${capacityFor(state.campaigns[0])} stored trials).`;
         else {
           const admission = admitTrial(state, id, { now, requestId: `command:${body.idempotencyKey}`, forceStep: true });
           state = admission.state; reason = admission.reason;
-          if (admission.trial) this.enqueueTrial(admission.trial, state.campaigns[0]);
+          if (admission.trial) { admittedTrialId=admission.trial.id; this.enqueueTrial(admission.trial, state.campaigns[0]); }
         }
       } else {
         state = setCampaignExecution(state, id, body.action, now);
@@ -417,7 +547,7 @@ export class CampaignDO extends StoredObject {
         if (body.action === 'start') state = this.pump(state, now);
       }
       if (state !== original) this.persist(original, state, `command.${body.action}`, now);
-      const record = { action: body.action, idempotencyKey: body.idempotencyKey, requestHash, replayed: false, reason, acceptedAt: now, cursor: this.read('cursor') || 0 };
+      const record = { action: body.action, idempotencyKey: body.idempotencyKey, requestHash, replayed: false, reason, trialId:admittedTrialId||body.trialId||null, acceptedAt: now, cursor: this.read('cursor') || 0 };
       this.sql.exec('INSERT INTO commands (key, action, body) VALUES (?, ?, ?)', body.idempotencyKey, body.action, JSON.stringify(record));
       return record;
     });
@@ -452,22 +582,25 @@ export class CampaignDO extends StoredObject {
       if (state !== original) this.persist(original, state, 'campaign.scheduled');
     });
     await this.flushOutbox((payload, signal) => {
-      const stub = this.env.TRIALS.getByName(trialName(payload.trial.campaign, payload.trial.id));
-      const request = internalRequest(payload.kind === 'cancel' ? '/cancel' : '/initialize', payload);
+      if(payload.kind==='project')return this.env.WORKSPACES.getByName(workspaceName(payload.workspaceId)).fetch(new Request(internalRequest('/project',payload),{signal}));
+      const stub = this.env.TRIALS.getByName(trialName(payload.trial.campaign, payload.trial.id, payload.workspaceId));
+      const request = internalRequest(payload.kind === 'cancel' ? '/cancel' : payload.kind==='reconcile'?'/reconcile':'/initialize', payload);
       return stub.fetch(new Request(request, { signal }));
     });
   }
-  stream(request) {
+  async stream(request) {
     if (request.headers.get('upgrade')?.toLowerCase() !== 'websocket') fail(426, 'A WebSocket upgrade is required.');
     this.snapshot();
     if (this.ctx.getWebSockets().length >= 256) fail(429, 'Campaign stream connection capacity reached.');
     const pair = new WebSocketPair();
     const [client, server] = Object.values(pair);
     this.ctx.acceptWebSocket(server);
-    this.sendReplay(server, new URL(request.url).searchParams.get('cursor'));
+    server.serializeAttachment({actor:request.headers.get('x-research-actor'),workspaceId:request.headers.get('x-research-workspace'),cursor:0});
+    await this.sendReplay(server, new URL(request.url).searchParams.get('cursor'));
     return new Response(null, { status: 101, webSocket: client });
   }
-  sendReplay(socket, rawCursor) {
+  async sendReplay(socket, rawCursor) {
+    if (!await this.socketAuthorized(socket)) { socket.send(JSON.stringify({type:'access.revoked'})); socket.close(1008,'Workspace access unavailable.'); return; }
     const current = this.read('cursor') || 0;
     const after = typeof rawCursor === 'number' ? rawCursor : rawCursor !== null && /^\d+$/.test(rawCursor) ? Number(rawCursor) : null;
     const first = this.sql.exec('SELECT MIN(cursor) AS first FROM frames').toArray()[0]?.first ?? current + 1;
@@ -478,14 +611,15 @@ export class CampaignDO extends StoredObject {
       for (const row of this.sql.exec('SELECT body FROM frames WHERE cursor > ? ORDER BY cursor LIMIT ?', after, REPLAY_LIMIT)) socket.send(row.body);
       socket.send(JSON.stringify({ type: 'ready', mode: 'synthetic-prototype', cursor: current }));
     }
-    socket.serializeAttachment({ cursor: current });
+    socket.serializeAttachment({ ...socket.deserializeAttachment(), cursor: current });
   }
-  webSocketMessage(socket, message) {
+  async webSocketMessage(socket, message) {
     try {
+      if (!await this.socketAuthorized(socket)) { socket.send(JSON.stringify({type:'access.revoked'})); socket.close(1008,'Workspace access unavailable.'); return; }
       if (typeof message !== 'string' || encoder.encode(message).byteLength > 2048) { socket.close(1008, 'Only small read-only stream messages are supported.'); return; }
       const body = JSON.parse(message);
       if (body.type === 'ping') socket.send(JSON.stringify({ type: 'pong', cursor: this.read('cursor') || 0, mode: 'synthetic-prototype' }));
-      else if (body.type === 'resume') this.sendReplay(socket, body.cursor);
+      else if (body.type === 'resume') await this.sendReplay(socket, body.cursor);
       else socket.close(1008, 'Use HTTP commands for mutations.');
     } catch { socket.close(1008, 'Invalid stream message.'); }
   }
@@ -497,7 +631,9 @@ export class TrialDO extends StoredObject {
   nextDue() {
     const data = this.read('trial');
     const deadlines = [this.firstOutboxDue()];
-    if (data && ACTIVE.has(data.trial.phase)) {
+    if (data && isMeasuredCampaign(data.campaign)) {
+      if (ACTIVE.has(data.trial.phase) || data.runnerState?.needsCancel || data.runnerState?.needsUsage) deadlines.push(data.runnerState?.leaseUntil || data.runnerState?.nextPollAt || Date.now());
+    } else if (data && ACTIVE.has(data.trial.phase)) {
       const next = [3000, 9000, 12000].map(delta => data.trial.startedAt + delta).find(at => at > (data.lastAdvancedAt || data.trial.startedAt));
       if (next) deadlines.push(next);
     }
@@ -505,58 +641,118 @@ export class TrialDO extends StoredObject {
     return valid.length ? Math.min(...valid) : null;
   }
   queueUpdate(data, now) {
-    // Keep at most one undelivered progress snapshot. Version fencing protects
-    // against an already-sent older snapshot arriving after this one.
-    this.sql.exec('DELETE FROM outbox');
-    this.enqueue(`update:${data.trial.leaseEpoch}:${data.version}`, { campaignId: data.trial.campaign, trial: data.trial, version: data.version }, now);
+    // Supersede only state callbacks; accounting receipts must survive progress.
+    for(const row of this.sql.exec('SELECT id FROM outbox').toArray())if(row.id.startsWith('update:'))this.sql.exec('DELETE FROM outbox WHERE id = ?',row.id);
+    this.enqueue(`update:${data.trial.leaseEpoch}:${data.version}`, { kind:'update',campaignId:data.trial.campaign,trial:data.trial,version:data.version,workspaceId:data.workspaceId||null }, now);
   }
   async fetch(request) {
     try {
       const path = new URL(request.url).pathname;
-      if (request.method !== 'POST' || !['/initialize', '/cancel'].includes(path)) fail(404, 'Not found.');
+      if (request.method !== 'POST' || !['/initialize', '/cancel', '/reconcile'].includes(path)) fail(404, 'Not found.');
       const body = await readJson(request);
       if (!isObject(body.trial) || !isObject(body.campaign) || body.trial.campaign !== body.campaign.id || !Number.isSafeInteger(body.epoch) || body.epoch < 1) fail(422, 'Invalid internal trial command.');
+      let assignment;
+      if(path==='/initialize'&&isMeasuredCampaign(body.campaign)&&!this.read('trial')) {
+        try { resolveRunner(body.campaign,this.env); assignment=await prepareRunnerAssignment({campaign:{...body.campaign,workspaceId:body.workspaceId},trial:body.trial}); }
+        catch(error){fail(422,error.message);}
+      }
       const response = await this.mutate(() => {
         const current = this.read('trial');
-        if (current && (current.trial.id !== body.trial.id || current.trial.campaign !== body.trial.campaign)) fail(409, 'Trial object identity is immutable.');
+        if (current && (current.trial.id !== body.trial.id || current.trial.campaign !== body.trial.campaign || current.workspaceId !== (body.workspaceId||null))) fail(409, 'Trial object identity is immutable.');
         const fence = this.read('fence') || 0;
+        if(path==='/reconcile') {
+          if(!current?.assignment||current.campaign.runner?.kind!=='service')fail(409,'No service assignment can be reconciled.');
+          current.runnerState={...current.runnerState,needsUsage:TERMINAL.has(current.trial.phase),nextPollAt:Date.now(),leaseUntil:null,token:null};this.write('trial',current);return result({accepted:true});
+        }
         if (path === '/cancel') {
           if (body.epoch < fence) return result({ accepted: false, reason: 'Fenced cancellation.' });
           this.write('fence', body.epoch);
-          // A tombstone also fences initialization that was delayed in transit.
           this.write('cancelledEpoch', Math.max(this.read('cancelledEpoch') || 0, body.trial.leaseEpoch));
-          this.sql.exec('DELETE FROM outbox');
-          if (current) this.write('trial', { ...current, trial: { ...current.trial, phase: body.trial.phase === 'failed' ? 'failed' : 'cancelled', finishedAt: Date.now(), percent: 100 } });
+          for(const row of this.sql.exec('SELECT id FROM outbox').toArray())if(row.id.startsWith('update:'))this.sql.exec('DELETE FROM outbox WHERE id = ?',row.id);
+          if(current) {
+            const service=current.campaign.runner?.kind==='service';
+            current.trial={...current.trial,phase:body.trial.phase==='failed'?'failed':'cancelled',status:body.trial.phase==='failed'?'failed':'cancelled',finishedAt:Date.now(),percent:100};
+            current.runnerState={...current.runnerState,needsCancel:service,needsUsage:service,nextPollAt:Date.now(),leaseUntil:null,token:null};
+            this.write('trial',current);
+          }
           return result({ accepted: true });
         }
         if (body.trial.leaseEpoch !== body.epoch || body.epoch < fence || body.epoch <= (this.read('cancelledEpoch') || 0)) return result({ accepted: false, reason: 'Fenced initialization.' });
         if (current) return result({ accepted: true, replayed: true, phase: current.trial.phase });
         if (!ACTIVE.has(body.trial.phase) || !Number.isFinite(body.trial.startedAt) || !Number.isFinite(body.trial.leaseExpiresAt)) fail(422, 'Invalid admitted trial.');
-        const data = { trial: body.trial, campaign: body.campaign, version: 1, lastAdvancedAt: body.trial.startedAt };
-        this.write('fence', body.epoch);
-        this.write('trial', data);
-        this.queueUpdate(data, Date.now());
-        return result({ accepted: true, replayed: false, phase: data.trial.phase });
+        const data = { trial:body.trial,campaign:body.campaign,version:1,lastAdvancedAt:body.trial.startedAt,workspaceId:body.workspaceId||null,
+          ...(body.dataset?{dataset:body.dataset}:{}),...(assignment?{assignment,runnerState:{status:'pending',nextPollAt:Date.now(),attempted:false,handle:null,attempts:0}}:{}) };
+        this.write('fence',body.epoch);this.write('trial',data);this.queueUpdate(data,Date.now());
+        return result({accepted:true,replayed:false,phase:data.trial.phase});
       });
       return json(response);
     } catch (error) { return errorResponse(error); }
   }
-  async alarm() {
-    await this.mutate(() => {
-      const data = this.read('trial');
-      if (!data || !ACTIVE.has(data.trial.phase)) return;
-      const now = Date.now();
-      const next = advanceTrialRecord(data.trial, data.campaign, now);
-      if (JSON.stringify(next) === JSON.stringify(data.trial)) return;
-      data.trial = next;
-      data.version += 1;
-      data.lastAdvancedAt = now;
-      this.write('trial', data);
-      this.queueUpdate(data, now);
+  async measuredTick() {
+    const claimed=await this.mutate(()=>{
+      const data=this.read('trial');if(!data?.assignment)return null;
+      const active=ACTIVE.has(data.trial.phase),run=data.runnerState||{};
+      if(!active&&!run.needsCancel&&!run.needsUsage)return null;
+      const now=Date.now();if((run.leaseUntil||run.nextPollAt||0)>now)return null;
+      const operation=run.needsCancel?'cancel':!active&&run.needsUsage?'usage':data.campaign.runner.kind==='benchmark'?'benchmark':run.attempted?'status':'submit';
+      data.runnerState={...run,token:crypto.randomUUID(),leaseUntil:now+30000,attempts:(run.attempts||0)+1,attempted:run.attempted||operation==='submit'};
+      if(active&&data.trial.phase==='proposing') {data.trial={...data.trial,phase:'running',status:'running',percent:35,heartbeat:now};data.version++;this.queueUpdate(data,now);}
+      this.write('trial',data);return{...data,operation};
     });
-    await this.flushOutbox((payload, signal) => {
-      const stub = this.env.CAMPAIGNS.getByName(campaignName(payload.campaignId));
-      return stub.fetch(new Request(internalRequest('/trial-update', { trial: payload.trial, version: payload.version }), { signal }));
+    if(!claimed)return;
+    let response,error,usage;
+    try {
+      if(claimed.operation==='benchmark')response={status:'completed',trial:await runBenchmarkTrial({campaign:claimed.campaign,trial:claimed.trial,assignment:claimed.assignment,dataset:claimed.dataset})};
+      else if(claimed.operation==='submit')response=await submitRunner(claimed.assignment,this.env);
+      else if(claimed.operation==='status')response=await pollRunner(claimed.runnerState.handle,claimed.assignment,this.env);
+      else if(claimed.operation==='cancel')response=await cancelRunner(claimed.runnerState.handle,claimed.assignment,this.env);
+      else usage=await reconcileRunnerUsage(claimed.runnerState.handle,claimed.assignment,this.env);
+    } catch(caught){error=caught;}
+    await this.mutate(()=>{
+      const current=this.read('trial');if(!current||current.runnerState?.token!==claimed.runnerState.token)return;
+      const now=Date.now(),run=current.runnerState;run.token=null;run.leaseUntil=null;
+      run.nextPollAt=now+Math.min(300000,error?1000*2**Math.min(8,run.attempts):2000);
+      if(error) {
+        run.lastError=error instanceof Error?error.message.slice(0,400):'Runner operation failed.';
+        if(claimed.operation==='benchmark'&&ACTIVE.has(current.trial.phase)) {
+          current.trial={...current.trial,phase:'failed',status:'failed',percent:100,finishedAt:now,heartbeat:now,cost:0,eligible:false,mode:'measured',rationale:run.lastError,usageSettlement:{status:'reconciled',chargedUsd:0,final:true,scope:'external-runner-charges',platformCompute:'unpriced'}};current.version++;this.queueUpdate(current,now);
+        } else if(ACTIVE.has(current.trial.phase)) {current.trial={...current.trial,runnerStatus:'unknown',runnerError:run.lastError};current.version++;this.queueUpdate(current,now);}
+        this.write('trial',current);return;
+      }
+      run.lastError=null;
+      if(usage) {
+        this.enqueue(`usage:${usage.receiptId}`,{kind:'usage',receipt:usage,campaignId:current.trial.campaign,workspaceId:current.workspaceId},now);
+        run.needsUsage=!usage.final;this.write('trial',current);return;
+      }
+      if(response.handle)run.handle=response.handle;
+      run.status=response.status;
+      if(claimed.operation==='cancel') {run.needsCancel=false;run.needsUsage=true;this.write('trial',current);return;}
+      if(!ACTIVE.has(current.trial.phase)||current.trial.leaseEpoch<=(this.read('cancelledEpoch')||0)){this.write('trial',current);return;}
+      if(response.status==='completed') {
+        if(response.trial)current.trial=response.trial;
+        else {
+          const measured=response.result,charge=response.receipt.usage.chargedUsd,final=response.receipt.usage.final;
+          current.trial={...current.trial,...measured,candidate:current.assignment.candidate,receipt:response.receipt,phase:'completed',status:'completed',percent:100,finishedAt:now,heartbeat:now,mode:'measured',synthetic:false,score:measured.metrics[current.campaign.objectives[0].metric],cost:charge??0,revision:current.assignment.candidateDigest,holdout:measured.eligible?'pending':'blocked',scientificEvidence:{digest:measured.digest,contractDigest:current.assignment.contractDigest,candidateDigest:current.assignment.candidateDigest,split:'development',observations:measured.observations,analysis:measured.analysis,artifacts:measured.artifacts,actualRuns:1},usageSettlement:{status:final?'reconciled':'unknown',chargedUsd:charge,final,scope:'external-runner-charges',platformCompute:'unpriced'}};
+          run.needsUsage=!final;
+        }
+      } else if(['failed','cancelled'].includes(response.status)) {
+        current.trial={...current.trial,phase:response.status,status:response.status,percent:100,finishedAt:now,heartbeat:now,cost:0,eligible:false,mode:'measured',rationale:'The external runner did not produce a complete verified evaluation.',usageSettlement:{status:'unknown',chargedUsd:null,final:false,scope:'external-runner-charges',platformCompute:'unpriced'}};run.needsUsage=true;
+      } else current.trial={...current.trial,phase:'running',status:'running',heartbeat:now,percent:50,runnerStatus:response.status};
+      current.version++;this.write('trial',current);this.queueUpdate(current,now);
+    });
+  }
+  async alarm() {
+    const data=this.read('trial');
+    if(data&&isMeasuredCampaign(data.campaign))await this.measuredTick();
+    else await this.mutate(()=>{
+      const current=this.read('trial');if(!current||!ACTIVE.has(current.trial.phase))return;
+      const now=Date.now(),next=advanceTrialRecord(current.trial,current.campaign,now);
+      if(JSON.stringify(next)===JSON.stringify(current.trial))return;
+      current.trial=next;current.version++;current.lastAdvancedAt=now;this.write('trial',current);this.queueUpdate(current,now);
+    });
+    await this.flushOutbox((payload,signal)=>{
+      const stub=this.env.CAMPAIGNS.getByName(campaignName(payload.campaignId,payload.workspaceId));
+      return stub.fetch(new Request(internalRequest(payload.kind==='usage'?'/usage-update':'/trial-update',payload.kind==='usage'?{receipt:payload.receipt}:{trial:payload.trial,version:payload.version}),{signal}));
     });
   }
 }
