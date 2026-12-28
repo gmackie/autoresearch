@@ -102,4 +102,50 @@ The command writes `manifest.json`, `observations.json` and `report.json` determ
 | IR syntax via JSONTestSuite | Default JSON decoding accepted three invalid cases. The UTF-8 check with nonfinite constants disabled passed all 95 required-accept and 188 required-reject cases. | Tests the parser boundary. Implementation-defined cases and typed translation accuracy remain outside this result. |
 | CPU fleet reuse via SciFact | Exact-reuse caching reduced 128 parses to 16 on repeated inputs and still ran 128 on unique inputs. | Exact outputs matched. The timing receipt retains seven samples per arm and workload. It has no energy measurements or GPU comparison. |
 
-External qualification still needs matched agent strategy executions, task-level usage receipts that include failed work, stall annotations, non-conflict merge controls and independent tests of semantic resolutions. The transfer results favor the constant token estimator and require an abstention check alongside tool ranking accuracy.
+The paired run below adds matched local agent strategy executions and task-level token receipts. Qualification for live deployment still needs billed usage that includes failed work, stall annotations, non-conflict merge controls and independent tests of semantic resolutions. The transfer results favor the constant token estimator and require an abstention check alongside tool ranking accuracy.
+
+## Paired delegation on public tasks
+
+This experiment runs actual local model calls on 40 fixed questions from the public GSM8K main test split. The independent scorer reads only each dataset row's final integer and accepts a writer response containing exactly one valid `FINAL:` line. The writer sees the identical question and instructions in both arms. Consultation adds a read-only model call whose brief note is passed to the writer. The helper has no tools, reference answers, ability to dispatch other calls, or authority to submit the final result. Arm order alternates by task. The public split may have appeared in model training.
+
+Each arm has a 512-token cap covering prompts and generated tokens, including consultation and the note re-entering the writer prompt. The writer has the same 128-generated-token ceiling in both arms, and the helper is capped at 64. Admission checks tokenized prompt length before each call. Token receipts account for rejected, length-limited and budget-blocked tasks. Each strategy runs without retries. One local model server runs with a single slot, four CPU threads, greedy sampling and fresh request contexts. This measures local token use and elapsed time. Provider cost is zero and infrastructure cost remains unpriced.
+
+The [paired-input manifest](delegation_manifest.json) names the GSM8K JSONL, Qwen GGUF and llama.cpp source archive and pins their SHA-256 values. Download those URLs to the paths below and verify the three files against the manifest. The runner source is llama.cpp b6834. Build it with a CPU backend and the recorded version label.
+
+```sh
+# Set inputs to an absolute path holding the three pinned downloads.
+# Prefer a local volume for the model if the repository is on shared storage.
+inputs="/absolute/path/to/paired-delegation-inputs"
+src="$(mktemp -d)"
+tar -xzf "$inputs/llama-source.tar.gz" -C "$src" --strip-components=1
+cmake -S "$src" -B "$src/out" \
+  -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF \
+  -DLLAMA_BUILD_NUMBER=6834 -DLLAMA_BUILD_COMMIT=55945d2 \
+  -DLLAMA_BUILD_TESTS=OFF -DLLAMA_BUILD_EXAMPLES=OFF \
+  -DLLAMA_BUILD_TOOLS=ON -DLLAMA_BUILD_SERVER=ON -DLLAMA_CURL=OFF \
+  -DGGML_NATIVE=OFF -DGGML_METAL=OFF -DGGML_CUDA=OFF -DGGML_VULKAN=OFF \
+  -DGGML_OPENCL=OFF -DGGML_RPC=OFF -DGGML_BLAS=OFF \
+  -DGGML_ACCELERATE=OFF -DGGML_OPENMP=OFF
+cmake --build "$src/out" --target llama-server --parallel 4
+python3 -m cognitive_baseline.paired_delegation \
+  --server "$src/out/bin/llama-server" \
+  --dataset "$inputs/gsm8k-test.jsonl" \
+  --model "$inputs/qwen2.5-0.5b-instruct-q4_k_m.gguf" \
+  --output-dir results/paired-delegation
+```
+
+The command verifies dataset and model bytes and refuses a runner that reports an accelerator or the wrong version. The runner binds to loopback and shuts down when the experiment ends. The output includes prompt and completion hashes, model token receipts, parsed answers, matched outcomes, analyzed totals and separate machine timings. A missing report indicates incomplete execution. Compare two fresh output directories on the same build while excluding timing and runner logs.
+
+The initial 0.5B protocol accepted zero in both arms. The solo arm spent 4,206 tokens and the consultation arm spent 15,918. The strict parser rejected 40 solo outputs and 36 consultation outputs. The others were incorrect. Tokens per accepted task are undefined. Separate authored calibration examples exposed both formatting and arithmetic failures.
+
+The [confirmation manifest](delegation_confirmation.json) pins Qwen2.5-1.5B-Instruct Q4_K_M and the next 40 questions in the same hash ordering. Pass `--confirmation` and the pinned 1.5B model path to run it. The confirmation keeps the prompts and budget fixed. Its parser permits an uppercase or lowercase final marker and one trailing period, while requiring one exact integer. The two model configurations are different experiments on disjoint task samples.
+
+| Confirmation outcome | Solo | Read-only consultation |
+| --- | ---: | ---: |
+| Accepted tasks | 3/40 | 3/40 |
+| Invalid final format | 18/40 | 32/40 |
+| Budget-blocked tasks | 0/40 | 0/40 |
+| Prompt and generated tokens | 5,934 | 16,177 |
+| Tokens per accepted task | 1,978 | 5,392 |
+
+Three questions improved with consultation and three regressed. The paired exact test returned `p = 1.0`. The exploratory paired 95% interval for the acceptance difference spans −12.5 to +12.5 percentage points. The interval for the token cost difference is wide because few questions were accepted. All 40 helper calls hit their completion cap, and the root cap reduced the consultation writer's allowance on four tasks. Under these exact prompts, the extra call increased total work with equal observed acceptance. The format failures and possible pretraining exposure limit generalization. An output-constrained protocol plus a token-matched two-pass solo control and a separately sourced task family would test whether consultation adds value beyond a second inference call.
