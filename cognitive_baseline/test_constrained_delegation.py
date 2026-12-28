@@ -24,6 +24,27 @@ class FakeRunner:
 
 
 class ConstrainedDelegationTests(unittest.TestCase):
+    def test_commonsenseqa_preserves_option_order_and_keeps_labels_out_of_prompts(self):
+        choices = [{"label": label, "text": f"option {label}"} for label in "CBAED"]
+        row = {"id": "case-1", "question": {"stem": "Which choice?", "choices": choices}, "answerKey": "D"}
+        [case] = constrained.select_commonsense([row], 1)
+        self.assertEqual(case[1], "Which choice?\n\n1. option C\n2. option B\n3. option A\n4. option E\n5. option D")
+        self.assertEqual(case[2], "5")
+        [relabeled] = constrained.select_commonsense([dict(row, answerKey="C")], 1)
+        self.assertEqual(case[:2], relabeled[:2])
+        self.assertEqual(relabeled[2], "1")
+        with self.assertRaisesRegex(ValueError, "Duplicate"):
+            constrained.select_commonsense([row, row], 1)
+
+    def test_commonsenseqa_final_grammar_rejects_out_of_range_answers(self):
+        protocol = constrained.PROTOCOLS["commonsenseqa"]
+        self.assertEqual(constrained.final_answer("FINAL: 5", "eos", protocol), "5")
+        self.assertIsNone(constrained.final_answer("FINAL: 6", "eos", protocol))
+        runner = FakeRunner()
+        outcomes = constrained.run_task(runner, "Which choice?", "5", constrained.ARMS, protocol=protocol)
+        self.assertTrue(all(arm["status"] == "invalid_final" for arm in outcomes.values()))
+        self.assertEqual([call[2] for call in runner.calls if call[2]], [protocol["grammar"]] * 3)
+
     def test_padding_uses_tokens_and_preserves_the_chat_suffix(self):
         padded = constrained.equalize(([1, 99, 2, 99, 4], [1, 99, 2, 3, 99, 4]), 9, 99)
         self.assertEqual(padded, ([1, 99, 2, 9, 99, 4], [1, 99, 2, 3, 99, 4]))

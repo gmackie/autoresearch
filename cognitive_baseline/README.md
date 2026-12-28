@@ -175,3 +175,28 @@ This is a role-prompt comparison under matched allocation. It measures no coordi
 | Read-only consultation | 1/40 | 0 | 14,128 | 14,128 |
 
 The two-pass arms matched each stage's prompt size and decoding allowance on all 40 tasks. Both received 11,292 prompt tokens and generated exactly 64 draft tokens per task. Realized spend matched on 20 tasks and differed by at most two tokens on any task, with a net difference of one token over the sample. Consultation improved one task against the solo draft and regressed none. The two-sided paired exact test returned `p = 1.0`. All 120 answers had valid syntax, but only three were correct. This sample gives little evidence of an accuracy benefit from either two-pass strategy.
+
+### CommonsenseQA transfer run
+
+Repeat the constrained comparison on [CommonsenseQA](https://huggingface.co/datasets/tau/commonsense_qa), a five-choice commonsense question benchmark. The [manifest](delegation_commonsenseqa.json) pins the publisher's labeled random-validation JSONL, the independently checked Hugging Face mirror and the 40 smallest salted question-ID digests. Choices retain their original order and appear as 1 through 5. The reference maps the source label to its numbered position and stays outside every prompt.
+
+```sh
+curl -fL https://s3.amazonaws.com/commensenseqa/dev_rand_split.jsonl -o "$inputs/commonsenseqa-dev.jsonl"
+python3 -m cognitive_baseline.constrained_delegation \
+  --suite commonsenseqa \
+  --server "$src/out/bin/llama-server" \
+  --dataset "$inputs/commonsenseqa-dev.jsonl" \
+  --model "$inputs/qwen2.5-1.5b-instruct-q4_k_m.gguf" \
+  --output-dir results/commonsense-delegation
+```
+
+The experiment preserves the CPU build, model, 512-token root budget, 64 draft tokens, 16-token final allowance, and paired token alignment. The writer and draft prompts use commonsense wording and the final grammar accepts only `FINAL:` followed by one digit from 1 through 5. The within-task comparison controls for the prompt lengths and allowances of the two-pass arms. The contrast with GSM8K also changes the dataset, response space and domain wording, so it cannot isolate which change explains a difference across datasets.
+
+| CommonsenseQA outcome | Direct solo | Two-pass solo | Consultation |
+| --- | ---: | ---: | ---: |
+| Accepted | 30/40 | 25/40 | 21/40 |
+| Invalid final | 0 | 0 | 0 |
+| Total tokens | 3,285 | 11,692 | 11,690 |
+| Tokens per accepted task | 109.5 | 467.7 | 556.7 |
+
+The two-pass arms matched prompt sizes and decoding allowances for all 40 tasks. They spent exactly the same number of tokens on 38 tasks and differed by one on each of the other two. Compared with the private draft, consultation gained four correct answers and lost eight. Its paired exact test returned `p = 0.388`, and the exploratory paired 95% interval for the accuracy difference was −27.5 to +5.0 percentage points. Direct solo had the highest observed accuracy and lowest total spend under this protocol on both public samples. Each sample comprises 40 public tasks, and model training exposure is unknown.

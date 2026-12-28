@@ -1,0 +1,18 @@
+{
+  "dataset": {
+    "bytes": 471653,
+    "license": "MIT (CommonsenseQA dataset card)",
+    "name": "CommonsenseQA official random validation split",
+    "revision": "94630fe30dad47192a8546eb75f094926d47e155",
+    "sha256": "3210497fdaae614ac085d9eb873dd7f4d49b6f965a93adadc803e1229fd8a02a",
+    "url": "https://s3.amazonaws.com/commensenseqa/dev_rand_split.jsonl",
+    "verified_mirror_sha256": "bdbd9bf9cc4d2349b24901038b2ab2f58e10e4e507ad2fd425dca55cd3cb6660",
+    "verified_mirror_url": "https://huggingface.co/datasets/tau/commonsense_qa/resolve/94630fe30dad47192a8546eb75f094926d47e155/data/validation-00000-of-00001.parquet"
+  },
+  "schema": "autoresearch.cognitive.constrained-inputs.v1",
+  "selection": {
+    "count": 40,
+    "sha256": "a0994f4c67adaaa9e125a730e8cdaa113ae5b347c10bcdde746ad63d038ca958",
+    "sort": "SHA-256 of cognitive-delegation-commonsenseqa-v1, newline, and exact UTF-8 question ID; take lowest 40"
+  }
+}
