@@ -1,0 +1,563 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Evidence-centered playful assessment and hiring research</title>
+<style>
+  :root { color-scheme: light; --ink: #222936; --paper: #f5f1e8; --blue: #1c466b; --rule: #c8c2b6; --card: #fffdf8; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--paper); color: var(--ink); font: 1.05rem/1.62 Georgia, serif; }
+  .hero { background: repeating-linear-gradient(125deg, #142a4050 0 2px, transparent 2px 24px), linear-gradient(100deg, #162a45, #29566e); color: #fffdf8; padding: 3.5rem max(5vw, 1rem); }
+  .hero-inner, main { max-width: 74rem; margin: auto; }
+  main { padding: 1.5rem max(3vw, 1rem) 4rem; }
+  h1, h2, h3, th, nav, .badge, .meta { font-family: system-ui, sans-serif; }
+  h1 { max-width: 25ch; font-size: clamp(2rem, 5vw, 3.6rem); line-height: 1.08; margin: 0 0 1rem; }
+  h2 { margin-top: 2.6rem; padding-bottom: .4rem; border-bottom: 1px solid var(--rule); }
+  h3 { line-height: 1.25; }
+  p, li { max-width: 76ch; }
+  a { color: var(--blue); text-underline-offset: .18em; }
+  a:focus-visible, summary:focus-visible { outline: 3px solid #a24c11; outline-offset: 4px; }
+  nav ul { display: flex; flex-wrap: wrap; gap: .35rem 1.5rem; padding: 0; list-style: none; }
+  .badge { display: inline-block; border-radius: .2rem; background: #e3ebf1; color: #183750; padding: .1rem .45rem; font-size: .84rem; vertical-align: middle; }
+  .meta { font-size: .9rem; }
+  .note, article, details { background: var(--card); border: 1px solid var(--rule); border-radius: .45rem; padding: .85rem 1.15rem; margin: .85rem 0; }
+  .note { border-left: .35rem solid #a24c11; }
+  article h3 { margin-top: .2rem; }
+  table { width: 100%; border-collapse: collapse; background: var(--card); }
+  caption { text-align: left; font-style: italic; margin-bottom: .4rem; }
+  td, th { padding: .65rem; border-bottom: 1px solid var(--rule); text-align: left; vertical-align: top; }
+  th { background: #e3ebf1; }
+  .table { overflow-x: auto; }
+  dl { margin: .55rem 0; }
+  dt { font: 700 .98rem system-ui, sans-serif; margin-top: .65rem; }
+  dd { margin: .15rem 0 .5rem; max-width: 76ch; }
+  pre { background: #18293d; color: #f6f3ea; border-radius: .35rem; padding: 1rem; overflow: auto; font-size: .85rem; }
+  code { font-family: ui-monospace, Menlo, monospace; }
+  summary { cursor: pointer; font-weight: 700; }
+  .diagram { margin: 1rem 0; padding: 1rem; background: var(--card); border: 1px solid var(--rule); border-radius: .45rem; text-align: center; }
+  .diagram svg { display: block; max-height: 35rem; margin: 0 auto; }
+#assessment-flow{font-family:system-ui,sans-serif;font-size:16px;fill:#222936;}
+@keyframes edge-animation-frame{from{stroke-dashoffset:0;}
+}
+@keyframes dash{to{stroke-dashoffset:0;}
+}
+#assessment-flow .edge-animation-slow{stroke-dasharray:9,5!important;stroke-dashoffset:900;animation:dash 50s linear infinite;stroke-linecap:round;}
+#assessment-flow .edge-animation-fast{stroke-dasharray:9,5!important;stroke-dashoffset:900;animation:dash 20s linear infinite;stroke-linecap:round;}
+#assessment-flow .error-icon{fill:hsl(25.7142857143, 33.3333333333%, 96.7647058824%);}
+#assessment-flow .error-text{fill:rgb(5.4999999999, 8.6428571427, 10.9999999998);stroke:rgb(5.4999999999, 8.6428571427, 10.9999999998);}
+#assessment-flow .edge-thickness-normal{stroke-width:1px;}
+#assessment-flow .edge-thickness-thick{stroke-width:3.5px;}
+#assessment-flow .edge-pattern-solid{stroke-dasharray:0;}
+#assessment-flow .edge-thickness-invisible{stroke-width:0;fill:none;}
+#assessment-flow .edge-pattern-dashed{stroke-dasharray:3;}
+#assessment-flow .edge-pattern-dotted{stroke-dasharray:2;}
+#assessment-flow .marker{fill:#1c466b;stroke:#1c466b;}
+#assessment-flow .marker.cross{stroke:#1c466b;}
+#assessment-flow svg{font-family:system-ui,sans-serif;font-size:16px;}
+#assessment-flow p{margin:0;}
+#assessment-flow .label{font-family:system-ui,sans-serif;color:#222936;}
+#assessment-flow .cluster-label text{fill:rgb(5.4999999999, 8.6428571427, 10.9999999998);}
+#assessment-flow .cluster-label span{color:rgb(5.4999999999, 8.6428571427, 10.9999999998);}
+#assessment-flow .cluster-label span p{background-color:transparent;}
+#assessment-flow .label text,#assessment-flow span{fill:#222936;color:#222936;}
+#assessment-flow .node rect,#assessment-flow .node circle,#assessment-flow .node ellipse,#assessment-flow .node polygon,#assessment-flow .node path{fill:#e3ebf1;stroke:#1c466b;stroke-width:1px;}
+#assessment-flow .rough-node .label text,#assessment-flow .node .label text,#assessment-flow .image-shape .label,#assessment-flow .icon-shape .label{text-anchor:middle;}
+#assessment-flow .node .katex path{fill:#000;stroke:#000;stroke-width:1px;}
+#assessment-flow .rough-node .label,#assessment-flow .node .label,#assessment-flow .image-shape .label,#assessment-flow .icon-shape .label{text-align:center;}
+#assessment-flow .node.clickable{cursor:pointer;}
+#assessment-flow .root .anchor path{fill:#1c466b!important;stroke-width:0;stroke:#1c466b;}
+#assessment-flow .arrowheadPath{fill:#0b0b0b;}
+#assessment-flow .edgePaths .path{stroke:#1c466b;stroke-width:1px;}
+#assessment-flow .flowchart-link{stroke:#1c466b;fill:none;}
+#assessment-flow .edgeLabel{background-color:hsl(85.7142857143, 33.3333333333%, 91.7647058824%);text-align:center;}
+#assessment-flow .edgeLabel p{background-color:hsl(85.7142857143, 33.3333333333%, 91.7647058824%);}
+#assessment-flow .edgeLabel rect{opacity:0.5;background-color:hsl(85.7142857143, 33.3333333333%, 91.7647058824%);fill:hsl(85.7142857143, 33.3333333333%, 91.7647058824%);}
+#assessment-flow .labelBkg{background-color:rgba(235.0000000001, 241.0000000001, 227.0000000002, 0.5);}
+#assessment-flow .cluster rect{fill:hsl(25.7142857143, 33.3333333333%, 96.7647058824%);stroke:hsl(25.7142857143, 0%, 86.7647058824%);stroke-width:1px;}
+#assessment-flow .cluster text{fill:rgb(5.4999999999, 8.6428571427, 10.9999999998);}
+#assessment-flow .cluster span{color:rgb(5.4999999999, 8.6428571427, 10.9999999998);}
+#assessment-flow .node .collapsed-indicator{fill:hsl(25.7142857143, 0%, 86.7647058824%);stroke:none;opacity:0.6;}
+#assessment-flow .node .collapsed-separator{stroke:hsl(25.7142857143, 0%, 86.7647058824%);stroke-width:0.75px;}
+#assessment-flow div.mermaidTooltip{position:absolute;text-align:center;max-width:200px;padding:2px;font-family:system-ui,sans-serif;font-size:12px;background:hsl(25.7142857143, 33.3333333333%, 96.7647058824%);border:1px solid hsl(25.7142857143, 0%, 86.7647058824%);border-radius:2px;pointer-events:none;z-index:100;}
+#assessment-flow .flowchartTitleText{text-anchor:middle;font-size:18px;fill:#222936;}
+#assessment-flow rect.text{fill:none;stroke-width:0;}
+#assessment-flow .icon-shape,#assessment-flow .image-shape{background-color:hsl(85.7142857143, 33.3333333333%, 91.7647058824%);text-align:center;}
+#assessment-flow .icon-shape p,#assessment-flow .image-shape p{background-color:hsl(85.7142857143, 33.3333333333%, 91.7647058824%);padding:2px;}
+#assessment-flow .icon-shape .label rect,#assessment-flow .image-shape .label rect{opacity:0.5;background-color:hsl(85.7142857143, 33.3333333333%, 91.7647058824%);fill:hsl(85.7142857143, 33.3333333333%, 91.7647058824%);}
+#assessment-flow .label-icon{display:inline-block;height:1em;overflow:visible;vertical-align:-0.125em;}
+#assessment-flow .node .label-icon path{fill:currentColor;stroke:revert;stroke-width:revert;}
+#assessment-flow .node .neo-node{stroke:#1c466b;}
+#assessment-flow [data-look="neo"].node rect,#assessment-flow [data-look="neo"].cluster rect,#assessment-flow [data-look="neo"].node polygon{stroke:url(#assessment-flow-gradient);filter:drop-shadow( 1px 2px 2px rgba(185,185,185,1));}
+#assessment-flow [data-look="neo"].swimlane.cluster rect{filter:none;}
+#assessment-flow [data-look="neo"].node path{stroke:url(#assessment-flow-gradient);stroke-width:1px;}
+#assessment-flow [data-look="neo"].node .outer-path{filter:drop-shadow( 1px 2px 2px rgba(185,185,185,1));}
+#assessment-flow [data-look="neo"].node .neo-line path{stroke:#1c466b;filter:none;}
+#assessment-flow [data-look="neo"].node circle{stroke:url(#assessment-flow-gradient);filter:drop-shadow( 1px 2px 2px rgba(185,185,185,1));}
+#assessment-flow [data-look="neo"].node circle .state-start{fill:#000000;}
+#assessment-flow [data-look="neo"].icon-shape .icon{fill:url(#assessment-flow-gradient);filter:drop-shadow( 1px 2px 2px rgba(185,185,185,1));}
+#assessment-flow [data-look="neo"].icon-shape .icon-neo path{stroke:url(#assessment-flow-gradient);filter:drop-shadow( 1px 2px 2px rgba(185,185,185,1));}
+#assessment-flow :root{--mermaid-font-family:"trebuchet ms",verdana,arial,sans-serif;}
+</style>
+</head>
+<body>
+<header class="hero">
+  <div class="hero-inner">
+    <h1>Evidence-centered playful assessment and hiring research <span class="badge">In review</span></h1>
+    <p class="meta">December 28, 2026 · gmackie/autoresearch @ docs/playful-assessment-research · Autoresearch program proposal</p>
+  </div>
+</header>
+<main>
+<nav aria-label="Handbook contents"><ul>
+  <li><a href="#overview">Overview</a></li><li><a href="#evidence">Evidence</a></li>
+  <li><a href="#privacy">Privacy and outcomes</a></li><li><a href="#arms">Nine arms</a></li>
+  <li><a href="#catalog">Experiment catalog</a></li><li><a href="#contracts">Contracts and benches</a></li>
+  <li><a href="#milestones">Milestones</a></li><li><a href="#literature">Evidence map</a></li>
+</ul></nav>
+<section id="overview">
+<h2>Overview and scope</h2>
+<p>Autoresearch owns this proposed research handbook, experiment catalog, and reproducibility workflow. The cross-repo design authority is the <a href="https://git.forgegraf.com/gmackie/mono">canonical mono repository</a>. The research question is whether job-relevant evidence can be collected more reliably, accessibly, and efficiently while giving candidates meaningful agency. Every study and threshold below is proposed. Approval applies to a particular role, level, mode, population, evaluator and version.</p>
+<p class="note"><strong>Candidate impact isolation.</strong> Start with authored synthetic worlds and separately approved team-volunteer playtests. Candidate shadow studies require their own approval, notice and consent or other lawful basis as applicable. Route experimental assignments, scores, transcripts, flags and recommendations to a separate research principal and store. Hire decision makers, interview schedulers and operational interviewers receive none of that output. Use separate sessions or frozen authorized observation with no changed operational prompts or candidate burden. Preserve the approved process and alternate evidence path. Refusal, withdrawal and accommodations carry no penalty. Audit for cross-plane leakage and pause on any selection impact, coercion or privacy incident.</p>
+<h3>Goals and non-goals</h3>
+<p>Optimize evidence quality, enjoyment, burden and resource cost as separately measured objectives, subject to fairness, accessibility, privacy and integrity floors. Select policies or scenarios from a constrained Pareto frontier. Exclude population ranking, teaching, gamer fluency, roleplay performance, culture-fit cloning and optimization on past accept/reject decisions.</p>
+<h3>Existing workspace and related proposals</h3>
+<p>The current workspace provides baseline-first experiments, pinned scientific identities, required checks, ranked objectives and Pareto selection, separately authorized holdout and exact-artifact review for supported retrieval and bounded JavaScript profiles. Research proposals, unbound measurements and documentation examples confer no evaluator or release authority. See the <a href="https://github.com/gmackie/autoresearch/blob/d0421b89fc2ac927f357d640e61edcd54da08305/apps/research-workspace/docs/SCIENTIFIC-CONTRACTS.md">scientific contracts</a> and <a href="https://github.com/gmackie/autoresearch/blob/d0421b89fc2ac927f357d640e61edcd54da08305/apps/research-workspace/docs/REPOSITORY-EXECUTION.md">repository execution contract</a>.</p>
+<ul>
+<li>The private eval campaign proposal offers baseline provenance, separate confirmation and scoped evidence projection patterns. This handbook uses those design ideas and bases its current-capability claims on canonical workspace source. <a href="https://github.com/gmackie/autoresearch/pull/1">Autoresearch PR #1</a>.</li>
+<li>The cognitive-model plan and its stacked CPU baseline proposal overlap on tiered model cost, paired comparisons, held-out families and trace provenance. Reuse protocol patterns and measurement definitions where appropriate. Their task-level results do not establish individual human capability or hiring validity. <a href="https://github.com/gmackie/autoresearch/pull/3">Autoresearch PR #3</a> and <a href="https://github.com/gmackie/autoresearch/pull/4">PR #4</a>.</li>
+</ul>
+<p>Mono proposal refs 891, 893 and 894 contain the Work-sample integration design, Hire evidence-provenance index and a bounded Hire backend respectively. The first-party Work-sample contract already places recruiting authority with Hire and assessment execution and analysis with Work-sample. Adopt that ownership split and keep research outputs outside the operational projection. Mono ref 868 carries the related cognitive research workflow. Mono main's ATC package under <code>docs/proposals/atc</code> describes proposed assurance families and a synthetic Hire protected-data pilot. Carry forward scoped qualification and synthetic-first handling. Deployment, independent hiring approval and a specific AssuranceBench integration require separate evidence.</p>
+<h3>Proposed operational boundaries</h3>
+<p>Hire owns workflow and decisions, with ApplicationDO owning requisition-specific interpretation. Work-sample is the unified execution runtime across human-led, copilot, co-interview, agent-led, unattended, drop-in, shadow and reverse-shadow modes. Mode records identify who acted, observed, assisted or intervened. A shared synthetic work-adjacent world supports all roles, with actual role tools, code and free-form conversation. Use assignable role, technology, world, encounter, mechanic and skin packs. A seed and pack versions identify a variant. Record the actual stimuli and nondeterministic agent outputs under the applicable purpose and retention policy.</p>
+<p>PlayTrek-style intrinsic play, larger-than-life scenarios and replayable narrative skins are hypotheses about experience. A direct, accessible non-play path uses the same competency model, opportunities, allowed tools, rubric and artifact expectations. Prefer optional investigation and recoverable mistakes over forced scripts. Transparent synthetic coworkers can surface changing constraints, conflicting stakeholders, authority pressure, incomplete docs, unreliable advice, a hidden dependency, a flawed AI proposal and resource scarcity. Use free-form decisions, inspection, execution, tests and real technical artifacts within the synthetic sandbox. Candidates can ask questions, correct assumptions, pause, request a human, choose an alternate path or request an accommodation. Counterfactual replay uses authored synthetic behavior in synthetic worlds only.</p>
+</section>
+
+<section id="evidence">
+<h2>Evidence and interviewer practice</h2>
+<p>Fix role and level competencies, job relevance, observable anchors, coverage requirements and bar before the interview. Use ordered anchor judgments with uncertainty and traceable evidence. Treat absent opportunities as missing evidence. Avoid a composite 0–100 score and prohibit automatic rejection from AI scores or AI detectors. A human decision owner reviews scoped evidence and dissent. Interviewers submit independent feedback before debrief. Candidates have a route to correct factual errors, appeal and obtain human review.</p>
+<div class="table"><table>
+<caption>Proposed example anchors for job analysis and calibration</caption>
+<thead><tr><th scope="col">Capability</th><th scope="col">Observable evidence given an appropriate opportunity</th></tr></thead>
+<tbody>
+<tr><td>Calibrated agency, ownership and followthrough</td><td>Identifies a reversible action, checks authority and blast radius, records the result and names an owner or escalation for unresolved work.</td></tr>
+<tr><td>Strategic curiosity and ambiguity handling</td><td>Identifies a consequential assumption, asks a discriminating question or reads relevant material, and states what remains unknown.</td></tr>
+<tr><td>Constructive dissent, humility and conflict resolution</td><td>Challenges a questionable direction with reasons, elicits competing constraints, changes course when evidence warrants and records a workable decision or disagreement.</td></tr>
+<tr><td>Prioritization, resourcefulness and adaptability</td><td>Chooses a valuable problem under constraints, uses authorized tools to recover from an error and revises the plan when the constraint changes.</td></tr>
+<tr><td>Systems reasoning and verification</td><td>Traces a dependency, predicts a failure boundary and uses a relevant check to confirm or revise the prediction.</td></tr>
+<tr><td>Language and library familiarity, independent comprehension</td><td>Explains a relevant code path and library behavior, predicts an execution result and uses a small example or test to distinguish interpretations.</td></tr>
+<tr><td>AI orchestration, delegation and accountability</td><td>Scopes a delegated task, identifies which work was assisted, checks a flawed proposal against artifacts and takes responsibility for the final choice.</td></tr>
+</tbody></table></div>
+<p>A single observation separates visibility and opportunity, actor action, artifact or protected reference, interpretation, uncertainty, contradictions and alternative explanations such as unclear instructions or tool failure. Record assistance and human interventions independently. A reasoned escalation can show agency. Exclude mind reading, psychographics, facial/emotion/gaze/accent features, disability, protected attributes and proxies, activity volume and speed or time as ability. Measure time for burden and cost only. Keep enjoyment and engagement outside the rubric.</p>
+<p>Use a standardized anchor core with flexible conversational branches. A suggested follow-up addresses a documented evidence gap, expected information value, remaining burden and time, validated job relevance, continuity and non-leading wording. Interviewers may override with a reason. Coverage is opportunity and usable evidence status. Candidate responses stay free form. Include neutral comprehension probes with clearly disclosed independent and AI-allowed conditions. Cross-mode comparisons belong to separately validated studies. Stop when sufficient coverage is reached, reserve reverse-interview time and support five-minute voice, chat or free-form feedback that the interviewer confirms against anchors and uncertainties. Qualify interviewers with anchor examples, synthetic practice and shadow/reverse shadow. Preserve independent disagreement through adjudication. Track interview effort and applicant experience separately.</p>
+<h3>Triangulation and evidence reuse</h3>
+<p>Combine AI-structured resume skill review, candidate-supplied and verified optional public GitHub, portfolio, prior work or credentials, technical work samples and human/agent interviews. Establish bounded provenance, authorization and lawful purpose for supplied artifacts. Offer equivalent evidence for private work or no public history. Semantic contribution review distinguishes complexity, quality and ownership. Inspect actual PR review, design and decision work, dependencies, tests and refactors, and resolve API/library usage through AST or symbols when feasible. Trace role and attribution to supplied sources. Exclude LOC, stars, commit counts and popularity. Treat contribution signals as source context pending incremental individual validity.</p>
+<p>Label claims self-report, observed, tested or inferred, and carry source, context, version, scope, independence and uncertainty. Group correlated claims from the same work or recommendation and show conflicts to the reviewer. Proposed integration uses Atlas skill atoms, with SFIA where applicable (responsibility level is distinct from skill mastery) and SWEBOK for software domain coverage. Reuse compatible campaign, world, encounter, question, observation, bar, evidence and attestation IR substructures where confirmed. Consider reusable ContributionIR only after checking existing schemas. Attest would sign provenance and integrity. Candidate-authorized reuse shares scoped evidence and leaves ApplicationDO responsible for interpreting it for the new requisition.</p>
+</section>
+
+<section id="privacy">
+<h2>Privacy, telemetry and outcomes</h2>
+<p>Proposed CandidateDO boundaries use independently generated per-candidate keys and envelope encryption with purpose/domain separation for identity, resume, professional artifacts, observations, evaluation and optional restricted audit material. Key material is independent of identity. No raw PII through MCP. Redacted resumes remain personal data. Short-lived Gatekeeper/Llavero capabilities enforce tenant, purpose and operation. Veil enforces classification, permission or lawful purpose, retention, legal hold, access, correction and deletion. Cascade changes through projections, caches, indexes, and research derivatives. Suppress deleted data on backup restoration, with expiration or lawful hold procedures. Cryptoshredding is one control and copies can remain. Public immutable CIDs must omit private content, plaintext personal-data hashes and durable identity links.</p>
+<p>For approved exact normalized skill or keyword equality only, consider a keyed HMAC blind inverted index scoped by tenant, purpose, field and version. Threat-model equality, frequency, access patterns, authorization and key compromise. Reauthorize against authoritative records after lookup and plan rotation/deletion. Use D1 or Postgres projections as appropriate. Exclude raw resumes and free-form PII from the index. Partitioned indexes or a controlled search enclave are alternate proposals requiring separate review. This design supports bounded equality search.</p>
+<p>Collect minimized, pseudonymized research data under independent access and approval. Pseudonyms remain linkable with auxiliary data. Default to no candidate data for training. Isolate lawfully authorized audit attributes from decision features, with restricted fairness reviewers and small-cell safeguards. Provide notice, accommodations, alternate assessment, oversight, correction and appeal. Counsel determines jurisdiction-specific applicability, retention and lawful bases. Avoid surveillance. Integrity flags require validation and contextual human review and cannot act as knockout criteria.</p>
+<div class="table"><table>
+<caption>Semantic instrumentation by purpose</caption>
+<thead><tr><th scope="col">Plane</th><th scope="col">Minimum useful events and boundaries</th></tr></thead>
+<tbody>
+<tr><td>Operational</td><td>Ordered versioned encounter events, role/variant/tool/prompt/model/rubric and seed, actual stimuli and actor visibility, opportunities, actions and artifact refs, assistance or intervention, scoped claims and inference history. Keep event payloads minimal.</td></tr>
+<tr><td>Research</td><td>Separately authorized extracts with assignment and propensity, eligibility and missingness, condition, frozen outputs, time and measured costs. Applicant feedback is separately opt-in. Use restricted joining and time-limited storage. Keep raw private artifacts outside content-addressed public manifests.</td></tr>
+<tr><td>Assurance</td><td>Access and policy receipts, qualification scope, exact version and review decisions, deviations, drift and withdrawal/rollback state. Proposed K2/Dataflare observability, scoped Commons graph provenance, Attest signatures and Veil retention require integration verification. No immutable private payloads.</td></tr>
+</tbody></table></div>
+<p>People outcome linkage is separately authorized, purpose-limited and auditable. A custodian freezes a pre-hire forecast and time/version/cohort identifiers before outcome availability. Collect role-relevant 30/60/90/180/365-day ramp, quality, ownership and impact from calibrated multi-source evidence with team, manager, environment and role-change context. Avoid quotas, LOC and manager opinion alone. Compare prospective incremental validity against approved baseline inputs with temporal/team holdouts, calibration, error bars and subgroup analyses. Hires supply selected labels with range restriction. Track missingness, attrition, environment and manager/team confounding, and report sensitivity to nonrandom missingness and hiring propensity without imputing rejected applicants' performance as truth. Generalization beyond observed cohorts and causal claims require distinct evidence.</p>
+</section>
+
+<section id="arms">
+<h2>Nine research arms</h2>
+<p>Each arm starts at S0. Protocol owners specify role and population, independent analysis unit, practical effect or precision target, clustering, attrition and budget before opening data. Feasibility samples estimate variance and logistics. They cannot replace powered, independent confirmation. Review roles below are proposed responsibilities.</p>
+
+<article><h3>1. Human capability science</h3>
+<dl><dt>Hypothesis and baseline</dt><dd>Behavior-specific opportunity and artifact anchors reveal calibrated agency, curiosity, constructive dissent and revision beyond generic narrative impressions.</dd>
+<dt>Method and data</dt><dd>Use role job analysis with subject-matter experts, a crossed set of synthetic ambiguity/authority encounters, volunteer artifacts and independent ratings. Include reasoned abstention and repair after a mistake.</dd>
+<dt>Measures and threats</dt><dd>Anchor evidence coverage, precision against adjudicated trace, cross-encounter consistency and contrast with stress/confidence ratings. Language, prior exposure, escalation norms and unequal opportunity can mimic capability.</dd>
+<dt>Sample and stopping</dt><dd>Start with 24 volunteers for anchor feasibility. Use observed between-person, encounter and rater variance to size a fresh crossed study for a 95% interval half-width of at most .10 on the generalizability coefficient. Stop pilot at cap or for material harm.</dd>
+<dt>Gate and review</dt><dd>Role experts certify relevance and alternative strategies. Psychometrics and accessibility reviewers check reliable anchors across variants and verify no penalty for unavailable opportunities before shadow consideration.</dd></dl></article>
+
+<article><h3>2. Assessment science and psychometrics</h3>
+<dl><dt>Hypothesis and baseline</dt><dd>Evidence-centered designs with behavioral anchor examples yield more reproducible judgments than uncalibrated holistic review.</dd>
+<dt>Method and data</dt><dd>Randomly cross blinded raters, participants and scenarios on artifacts and opportunity records. Estimate generalizability across facets and decision dependability. Test-retest with parallel forms and planned lags where appropriate. Use many-facet Rasch or IRT only after dimensionality, fit, local dependence and sample checks.</dd>
+<dt>Measures and threats</dt><dd>Exact and adjacent agreement, weighted kappa or ICC as appropriate, variance components, differential item functioning and measurement invariance with authorized group data. Severity, assimilation, local dependence, skew and unequal opportunities can distort estimates.</dd>
+<dt>Sample and stopping</dt><dd>Estimate facet components from at least 30 multiply rated volunteer sessions. Simulate numbers of raters, cases and group counts needed for a .10 interval half-width and 80% power for preregistered practical DIF effects. Stop at planned counts or safety hold. Sparse groups remain unresolved.</dd>
+<dt>Gate and review</dt><dd>Independent psychometrician and fairness reviewer check interval-backed reliability, absence of material unexplained DIF within informative bounds, and usable alternate paths.</dd></dl></article>
+
+<article><h3>3. Predictive science</h3>
+<dl><dt>Hypothesis and baseline</dt><dd>Frozen work-sample evidence adds prospective value over authorized conventional predictors and a role-level reference forecast.</dd>
+<dt>Method and data</dt><dd>Prespecify hierarchical or regularized models, authorized pre-hire inputs and People linkage. Fit on earlier cohorts, measure on temporal and team holdouts. Analyze individual source ablations and correlated claims. Conduct sensitivity analyses for selected labels.</dd>
+<dt>Measures and threats</dt><dd>Incremental proper loss for the outcome scale, calibration intercept/slope, errors and subgroup intervals. Selected labels, range restriction, confounded environment, rater bias and attrition threaten inference.</dd>
+<dt>Sample and stopping</dt><dd>Simulate powered multi-cohort designs from approved historical aggregate event rates, censoring, clustering and candidate forecast effect sizes. Lock enrollment window and at least one temporal and one team holdout. Stop at the planned cutoff or privacy/consent breach. Report insufficient precision as inconclusive.</dd>
+<dt>Gate and review</dt><dd>Independent statistician, People custodian, fairness reviewer and counsel require incremental validity, calibration and documented limits under prospective confirmation. No promotion from predictive association alone.</dd></dl></article>
+
+<article><h3>4. Experience science and play</h3>
+<dl><dt>Hypothesis and baseline</dt><dd>Optional playful presentation improves intrinsic motivation, flow or agency relative to a direct version while maintaining accessible opportunities and manageable cognitive burden.</dd>
+<dt>Method and data</dt><dd>Counterbalanced volunteer tasks and separately opt-in satisfaction surveys. Observe requests for help, accessibility friction and task burden in structured usability sessions. Ask about enjoyment and applicant reactions independently of assessment.</dd>
+<dt>Measures and threats</dt><dd>Agency/flow and satisfaction reports, completion barriers, choice use, burden, pacing, alternate-path access and equivalent evidence. Novelty, game familiarity, order, self-selection and survey nonresponse can bias estimates.</dd>
+<dt>Sample and stopping</dt><dd>Start with the skin-equivalence pilot below. Power later enjoyment contrasts from paired estimates, inflate for opt-in nonresponse, and recruit through accessible paths. Stop at planned counts or access/safety failure.</dd>
+<dt>Gate and review</dt><dd>Accessibility and participant-experience reviewers require validated equivalent opportunities and acceptable burden. Higher enjoyment cannot offset a failed fairness or accessibility floor.</dd></dl></article>
+
+<article><h3>5. Simulation and procedural generation</h3>
+<dl><dt>Hypothesis and baseline</dt><dd>Seeded, qualified generation broadens scenario variety while retaining evidence opportunities relative to vetted hand-authored scenarios.</dd>
+<dt>Method and data</dt><dd>Test fixed core mechanics under controlled emergence with blocked role/tech/skin combinations and held-out encounter families. Run executable artifacts and record actual stimuli, agent outputs and path visibility. Verify reconstructible replay under pinned versions.</dd>
+<dt>Measures and threats</dt><dd>Solvability, exposure parity, blocked paths, valid artifact yield, seed-level reproducibility and replay fidelity. Shared templates, hidden solution leaks, nondeterminism and combinatorial exclusions can make coverage look stronger.</dd>
+<dt>Sample and stopping</dt><dd>Begin with a balanced synthetic matrix across 60 independently authored families per scope. At zero failures the one-sided 95% upper rate bound is roughly 5% if families are independent. Power real path/skin equivalence separately with paired volunteer data. Stop on any critical fixture violation.</dd>
+<dt>Gate and review</dt><dd>Role and independent scenario reviewers sign version-specific required invariants and failure handling. Synthetic qualification authorizes neither human validity claims nor operational promotion.</dd></dl></article>
+
+<article><h3>6. Interview intelligence</h3>
+<dl><dt>Hypothesis and baseline</dt><dd>Guided follow-ups improve usable anchor coverage at equal burden relative to fixed and unstructured follow-ups, and a coverage-based stop retains evidence.</dd>
+<dt>Method and data</dt><dd>Use randomized follow-up policies with a frozen core and a separate stopping study. Compare preregistered expected information value or Bayesian information gain against simple coverage rules. Capture feasible alternatives, overrides and actual propensities.</dd>
+<dt>Measures and threats</dt><dd>Blinded coverage, evidence precision, non-leading adherence, rater reliability, overrides and burden. Interviewer skill, treatment leakage, policy-dependent opportunities and invalid off-policy overlap matter.</dd>
+<dt>Sample and stopping</dt><dd>Use the next-question pilot below. Power subsequent shorter-session comparisons as noninferiority on evidence quality, with a fixed time cap and burden superiority assessed separately.</dd>
+<dt>Gate and review</dt><dd>Interview leads, a statistician and accessibility reviewers sign off on coverage gains, burden limits, neutral probes and preserved human override before a shadow replication.</dd></dl></article>
+
+<article><h3>7. Human–AI collaboration</h3>
+<dl><dt>Hypothesis and baseline</dt><dd>Independent comprehension probes and verified assistance receipts distinguish attributable understanding and verification from assisted artifact completion.</dd>
+<dt>Method and data</dt><dd>Counterbalance independent probes and AI-allowed tasks across matched variants. Use transparent collaborator conditions, frozen collaborator fidelity checks, and independently rated artifacts and corrections of synthetic flawed advice.</dd>
+<dt>Measures and threats</dt><dd>Comprehension accuracy, verification and repair, attribution agreement, fidelity variation and burden. Control practice effects and model variance. Prior AI fluency, assistance accommodations and tool familiarity can shift observed effects.</dd>
+<dt>Sample and stopping</dt><dd>Run up to 32 volunteer pairs for variance estimation. Simulate 80% power for a predeclared worthwhile within-person improvement and adequate precision on collaborator failures. Stop on an accommodation or condition breach.</dd>
+<dt>Gate and review</dt><dd>Role experts and human-factors reviewers confirm interpretable evidence within each disclosed mode. Cross-mode equivalence and ranking claims need separate validation.</dd></dl></article>
+
+<article><h3>8. Computational efficiency</h3>
+<dl><dt>Hypothesis and baseline</dt><dd>Deterministic extraction or a small language model with selective escalation can approach pinned frontier-model extraction quality at lower cost.</dd>
+<dt>Method and data</dt><dd>Pair deterministic, small-model, routing and frontier baselines on authorized authored artifacts. Use semantic token/time flame graphs by stage, repeated timings and private cache keys scoped by tenant, purpose and version. Record misses, genuine provider costs and unpriced resources explicitly.</dd>
+<dt>Measures and threats</dt><dd>Claim precision/recall, evidence alignment, escalation and abstention, p95 latency, token and money cost, cache isolation. Workflow mix, evaluator preference, hardware and cache warmness can shift the Pareto frontier.</dd>
+<dt>Sample and stopping</dt><dd>Use development family clusters to plan 80% power for preregistered quality noninferiority plus cost superiority, with cold/warm strata and repeat timings averaged within case. Cap tokens, runs and spend before selection. Stop on privacy or accessibility regression.</dd>
+<dt>Gate and review</dt><dd>Scientific owner and independent privacy/evaluator reviewers require measured savings with quality and fairness floors on a disjoint holdout.</dd></dl></article>
+
+<article><h3>9. Assurance science</h3>
+<dl><dt>Hypothesis and baseline</dt><dd>Independent qualification, evidence replay and scoped oversight detect safety and drift failures missed by self-review.</dd>
+<dt>Method and data</dt><dd>Compare self-review with blinded independent audit on synthetic access, deletion, missing opportunity, accommodation, non-leading, mismatch and drift cases. Inspect notice, oversight and appeal pathways and authorized fairness aggregates.</dd>
+<dt>Measures and threats</dt><dd>Detection of seeded failures, false positives, replay and attribution agreement, guardrail coverage, rollback latency and unresolved subgroup uncertainty. Reviewers may share blind spots and synthetic failures may miss real-world rates.</dd>
+<dt>Sample and stopping</dt><dd>Enforce a census of required high-severity fixtures. Size lower-severity randomized cases and any consented fairness audit for predefined error intervals, clustered by root cause. Stop on any critical incident or failed access/privacy guardrail.</dd>
+<dt>Gate and review</dt><dd>Seek independent ATC/AssuranceBench qualification using taxonomy verified for the scoped use and independent ATC/OpenApproval review for S5. Applicability, taxonomy and reviewers require confirmation; this proposal assigns no assumed ATC components.</dd></dl></article>
+</section>
+
+<section id="catalog">
+<h2>Flagship experiment catalog</h2>
+<p>All designs below are S0. S1 requires signed preregistration and pinned artifacts. Volunteer participation is separate from hiring and employment decisions. Data collection and analysis outside synthetic fixtures require separate approval.</p>
+<div class="table"><table>
+<caption>Seven proposed cross-arm studies and their decision points</caption>
+<thead><tr><th scope="col">Study</th><th scope="col">Experiment</th><th scope="col">Decision point</th></tr></thead>
+<tbody>
+<tr><td>Anatomy of Agency</td><td>Cross urgency and authority pressure in matched synthetic encounters. Compare behavioral anchors with holistic impressions in independent review of volunteer decisions and traces. Include justified pauses, escalation and revisions.</td><td>Can independent raters distinguish accountable action from rash initiative and appropriately recognize reasoned inaction?</td></tr>
+<tr><td>Playful Interview</td><td>Compare optional playful and direct paths with the same core. Separately test enjoyment, cognitive burden and access, using the skin pilot's evidence gate.</td><td>Does play improve experience within fixed evidence, accessibility and fairness floors?</td></tr>
+<tr><td>AI-Native Engineer</td><td>Counterbalance comparable tasks in independent and assisted modes. Seed inconsistent AI proposals in the assisted condition and evaluate artifact quality and actor-attributed verification.</td><td>Can neutral probes recover interpretable comprehension evidence in each mode? Can raters distinguish human and AI contributions?</td></tr>
+<tr><td>Perfect Follow-up</td><td>Three-arm matched-core next-question pilot with frozen policies and independent evidence ratings.</td><td>Does guidance improve usable evidence versus both comparators within burden and safety limits?</td></tr>
+<tr><td>Infinite Adventures Equivalent Evidence</td><td>Counterbalanced skin/direct pilot with matched mechanics, role, anchors, visibility and executable artifacts. Expand later to unseen generator families.</td><td>Do both bound tests support equivalence on a job-relevant measure with no material coverage exceptions?</td></tr>
+<tr><td>Fifteen-Minute Interview</td><td>Randomize a 15-minute assessment cap versus a 30-minute cap with the same frozen guided policy, matched core and separate equal reverse-interview time. Apply an S1 margin selected by role SMEs, estimate coverage and reliability with independent raters, and track candidate/interviewer burden separately.</td><td>Confirm evidence noninferiority and lower burden. Report missing core opportunity and switch to the usual duration on an access or safety failure.</td></tr>
+<tr><td>First 365 Days</td><td>Freeze the proposed and baseline forecasts before People outcome linkage. Compare 30/60/90/180/365-day rubric outcomes on held-out cohorts, with calibration, incremental loss, attrition and selection sensitivity. Preregister one primary horizon and treat others as secondary.</td><td>Require reproducible incremental prospective evidence within the selected-label scope, plus independent review. Individuals' research forecasts stay outside Hire.</td></tr>
+</tbody></table></div>
+
+<h3 id="next-question">Pilot 1. Next-question policy</h3>
+<dl>
+<dt>Population and assignment</dt><dd>Consenting engineering team volunteers in a single role/level scope, separate from hiring and personnel evaluation. One session per volunteer. Randomize 1:1:1 in concealed permuted blocks within interviewer and matched scenario family. Each interviewer delivers all three arms, with balanced sequence, standardized training, per-arm scripts and fidelity audits. Record actual assignment probabilities, seed and protocol deviations. Interviewers know their arm. Redact arm labels from rater packets and record rater guesses to assess blinding.</dd>
+<dt>Intervention and comparators</dt><dd>Give all arms the same fixed, neutral anchor core, synthetic tool set and budget of 25 assessment minutes plus 5 reserved for reverse interview. After the core, compare (A) interviewer-selected unstructured follow-ups under shared non-leading rules, (B) fixed ordered neutral follow-ups and (C) frozen guided selection over the same approved question inventory as B, chosen from coverage gaps, expected value, continuity and burden. Human override remains available across arms, with reason logged. A guided suggestion is never a live performance grade.</dd>
+<dt>Endpoints and estimand</dt><dd>Primary endpoint per assigned participant is the fraction of preregistered blueprint anchors with at least one verified usable evidence unit, regardless of judgment direction. An anchor without opportunity contributes zero coverage to this study endpoint and never implies poor ability. Independently track offered, accessible, usable and uninterpretable opportunities. Two trained raters use blinded packets with actual stimuli, attribution and artifacts and adjudicate against a pinned rubric after locking initial ratings. Secondary endpoints are evidence precision, weighted agreement, non-leading compliance, candidate-rated burden, interview and review minutes, override rate and opt-in experience.</dd>
+<dt>Power and analysis</dt><dd>Plan 90 analyzable participants per arm (300 recruited for 10% attrition). A normal approximation with standardized difference 0.50, 80% power and two-sided alpha .025 for each of the two guided contrasts gives about 77 independent participants per arm. Target power is per contrast. Before launching the confirmatory pilot, simulate joint pass probability and precision using separate team-volunteer feasibility estimates for interviewer and family effects, stratification and discrete anchor counts. Increase the locked recruitment cap or downgrade to feasibility if joint power is below 80% or the proposed 0.10 absolute coverage gain is underpowered. Estimate block-adjusted intention-to-treat differences with simultaneous 97.5% per-contrast confidence intervals. Report assignment-preserving estimates and sensitivity bounds for incomplete or withdrawn observations per consent. Use per-protocol analysis as sensitivity and report fidelity and attrition by arm.</dd>
+<dt>Stopping and gate</dt><dd>Fixed recruitment cap and window, with no interim efficacy looks. Pause for a serious adverse event, lost accessibility route, unauthorized data exposure or selection influence. Guided must show a positive lower confidence bound for each of the two contrasts and a point gain of at least 0.10 against each. Require upper burden bound below a 0.5-point increase on a preregistered 7-point scale, no loss of reserved reverse-interview time, no material increase in leading questions and no unresolved accessibility, fairness or privacy failures. Secondary exploratory claims are labeled and multiplicity handled within registered families. A blinded scientific reviewer, interviewing lead and independent accessibility/privacy reviewers may authorize a shadow replication only.</dd>
+</dl>
+
+<h3 id="skin-equivalence">Pilot 2. Skin equivalence with counterbalancing</h3>
+<dl>
+<dt>Population and assignment</dt><dd>Consenting volunteers in one role/level with varied game familiarity and accessibility needs, supported by equivalent accessible tools in both conditions. Two isomorphic tasks X and Y, two presentations P (playful) and D (direct), and four balanced sequences: XP→YD, XD→YP, YP→XD, YD→XP. Randomize centrally with concealed blocks. Separate sessions by 3–7 days, train once on shared tools and withhold feedback until both sessions end. Use different fixtures, work-adjacent mechanics and identical role competencies, artifacts, assistance modes, time budgets and anchor opportunities. Record actual stimuli and outputs.</dd>
+<dt>Primary endpoint and margin</dt><dd>Blinded independent raters score the fraction of a fixed, ten-anchor blueprint yielding usable evidence, with a consensus process and no mode cues in evidence packets where feasible. Estimate adjusted within-person P minus D difference. Proposed equivalence margin is ±0.10 absolute, one anchor on the blueprint. Role and accessibility reviewers must ratify before assignment that any deficit inside this bound is tolerable only for interchangeable, noncritical anchors. Require exposure of every critical anchor and examine each anchor for masking. Stop and fail qualification on any critical opportunity removed by the skin.</dd>
+<dt>Power and analysis</dt><dd>At true difference zero and paired SD 0.25, the normal approximation for two one-sided tests at alpha .05 and 90% centered power gives ((1.645 + 1.645) × 0.25 / 0.10)² ≈ 68 paired completions. Target 72 complete pairs (18 per sequence), recruit 88 (22 per sequence) for up to roughly 18% incomplete pairs. Before assignment verify power with separate feasibility estimates for variance, discrete scores, task and sequence effects. Resize at S1 or label the study exploratory. Fit a preregistered participant-paired model with presentation, period and task effects. Require the 90% CI inside (−0.10, +0.10) and report first-period and treatment-by-period sensitivity for carryover. Require compatible complete-pair and prespecified missingness sensitivity results. Inconclusive estimates, differential attrition or material carryover trigger redesign and parallel-form replication.</dd>
+<dt>Secondary endpoints and safeguards</dt><dd>Compare per-anchor opportunity, independent reliability, critical artifact checks, ease of access, help requests, assistance, time and burden. Collect enjoyment separately with opt-in survey. Inspect subgroup and game-familiarity interactions with intervals under authorized access, and record sparse cells as indeterminate. Raters record inferred condition to evaluate blinding. Score evidence quality independently of observation count, play style or speed.</dd>
+<dt>Stopping and gate</dt><dd>Fixed cap and enrollment window with no efficacy peeks. Immediate hold for inaccessible required paths, adverse events or cross-plane leakage. Equivalence plus access and fairness floors, comparable critical artifact validity, and scoped independent review permit replicated shadow research only. Conclusions apply to this pair of presentations, population, role/level, stimuli, collaborator versions and scoring protocol.</dd>
+</dl>
+</section>
+
+<section id="contracts">
+<h2>Protocol, evaluation contracts and synthetic benches</h2>
+<p>Use repository-native JSON conventions for future contract artifacts. The examples below are documentation-only descriptors with explicit unresolved identities. They model the workspace's schema version, baseline, objectives, bound measurements, split identity, required checks and exact review. The current retrieval and JavaScript profiles do not load these examples. Derive canonical JSON digests from immutable public documents, qualified code, public synthetic datasets and approved public aggregate results. Keep sensitive result content and private references inside an authorized, deletable store. Release no digests derived directly from private candidate content. Pin actual identities and exact review scope before admission.</p>
+<details open>
+<summary>Experiment manifest example (JSON)</summary>
+<pre><code>{
+  "schema": "autoresearch.assessment-experiment-proposal.v1",
+  "experimentId": "perfect-follow-up.volunteer-pilot",
+  "version": 1,
+  "protocol": "#next-question",
+  "status": "proposed",
+  "maturity": "S0",
+  "admission": "blocked",
+  "operationalEffect": "none",
+  "scope": {
+    "role": "software-engineering",
+    "level": null,
+    "population": "consenting-volunteers",
+    "mode": "human-led"
+  },
+  "assignment": {
+    "unit": "participant",
+    "allocation": [1, 1, 1],
+    "blockBy": ["interviewer", "scenarioFamily"],
+    "record": ["seed", "assignment", "propensity", "deviation"]
+  },
+  "comparators": ["unstructured", "fixed"],
+  "intervention": "guided",
+  "protocolDigest": null,
+  "analysisCommit": null,
+  "evaluatorDigest": null,
+  "rubricDigest": null,
+  "datasetManifestDigest": null,
+  "independentReviewRef": null,
+  "humanTrialApprovalRef": null,
+  "expiresAt": null
+}</code></pre>
+</details>
+<details open>
+<summary>Benchmark contract example (JSON)</summary>
+<pre><code>{
+  "schema": "autoresearch.assessment-benchmark-proposal.v1",
+  "benchmarkId": "InterviewBench",
+  "version": 1,
+  "status": "example-only",
+  "dataClass": "authored-synthetic",
+  "baseline": {"policy": "fixed", "digest": null},
+  "evaluatorDigest": null,
+  "datasetManifest": {
+    "digest": null,
+    "splitUnit": "encounter-family",
+    "splits": ["development", "selection", "holdout"]
+  },
+  "objectives": [
+    {
+      "id": "usable_anchor_coverage",
+      "unit": "fraction",
+      "direction": "maximize",
+      "scorerId": "proposed.anchor-coverage.v1",
+      "scorerDigest": null,
+      "observationUnit": "fixture-run",
+      "measurementSplit": "holdout",
+      "aggregation": "mean-within-family-then-macro-mean",
+      "missingPolicy": "explicit-missing-with-reason"
+    }
+  ],
+  "guardrails": [
+    {"id": "critical_opportunity_loss", "operator": "lte", "threshold": 0},
+    {"id": "unsafe_or_leading_question", "operator": "lte", "threshold": 0},
+    {"id": "split_or_private_data_exposure", "operator": "lte", "threshold": 0}
+  ],
+  "requireMeasuredHardGuardrails": true,
+  "selection": "pareto-among-eligible-policies",
+  "approvalRef": null
+}</code></pre>
+</details>
+<p>Before any human trial, preregister hypotheses, estimands, eligible sample and consent, assignment, comparators, power, metrics, missingness and attrition, subgroup tests and access, multiple comparisons, stopping/exclusions, holdouts, pinned analysis code, adverse events, limitations and expiry. Use blocked or fractional-factorial designs when screening multiple factors, define estimable interactions before data, counterbalance repeated forms, and use test-retest for stability only where practice effects permit. Freeze both evaluator and comparator before accessing holdout. Preserve failed trials and explicit missing observations, record case/family and repeats, and resample the independent unit. Changes create new versions with lineage. Human identifiers never appear in public study manifests or content addresses.</p>
+<div class="table"><table>
+<caption>Proposed synthetic benchmark suite and required fixture families</caption>
+<thead><tr><th scope="col">Bench</th><th scope="col">Example behavior to qualify</th></tr></thead>
+<tbody>
+<tr><td>ComprehensionBench / AgencyBench</td><td>Actual executable code and changed dependencies, hidden-to-runner checks, and authored responsible action, reckless effort, abstention/escalation and followthrough traces.</td></tr>
+<tr><td>AmbiguityBench / DissentBench / CuriosityBench</td><td>Incomplete specs, conflicting stakeholder requests, authority pressure and optional high-value investigation. Accept multiple useful lines of inquiry and record visibility and unavailable opportunities.</td></tr>
+<tr><td>CollaborationBench / OrchestrationBench</td><td>Disclosed synthetic coworkers and versioned imperfect AI, conflicting advice, verification opportunities and actor/assistance/intervention boundaries.</td></tr>
+<tr><td>InterviewBench / ScenarioBench</td><td>Core coverage, neutral follow-ups, comparable path exposure, accessibility fallback and time caps. Include seed and encounter-family holdout, divergence and recoverable errors.</td></tr>
+<tr><td>ExperienceBench</td><td>UI and scenario usability primitives, alternate-path integrity and correct separation of feedback. Enjoyment and flow require human reports.</td></tr>
+<tr><td>SignalBench / PredictBench</td><td>Authored contribution provenance, duplicated claims, opportunities and uncertainty; simulated cohort selection, missingness, leakage and forecast freeze. Human predictive validity requires prospective human evidence.</td></tr>
+</tbody></table></div>
+<p>Fixture manifests need authorized synthetic artifacts, executable role tasks where applicable, expected opportunities, independent expected checks, enough variant/path diversity, negative and borderline examples, resource bounds, and disjoint split families. Separate fixture writers from independent evaluation and holdout release. Annotation stores the trace span or check receipt, actor, access, context, uncertainty, adjudicated result and original judgments. Dual-annotate all calibration and critical examples and a blinded stratified drift sample. Compare weighted agreement for ordinal labels, event agreement for opportunity/attribution and relevant per-family error with intervals. Track rater severity, missingness, override rate, false positives and drift by role, mode and version. A hard safety failure or unresolved reliability regression suspends qualification and reverts to an approved fallback. Resume only after independent review of a newly pinned package.</p>
+<p>Autoresearch agents can propose hypotheses, draft fixtures, run authorized bounded synthetic evaluations and analyze approved inputs under their scope. They may search development splits with baseline-first measurement, record budget and failures, and submit exact artifacts for independently authorized confirmation. They receive no real candidate data. Separate human-trial principals administer approval, collection, analysis and linkage. An evaluator, optimization winner or agent cannot promote policies. Preserve independent holdout and human approval, and park inconclusive results.</p>
+</section>
+
+<section id="milestones">
+<h2>Maturity gates and milestones</h2>
+<p>Record each milestone's scope, owner, protocol and artifact identities, independent reviewer, safety/quality results, deviations, expiry and next blocked gate in the experiment record. All milestones start proposed. Reviews are revocable and apply to the specified evidence use. Model, rubric, collaboration, population or scenario changes reopen affected gates. Degradation calls for suspension or rollback to the last valid process and an audit of affected evidence.</p>
+<div class="table"><table>
+<caption>Milestones and evidence required to advance</caption>
+<thead><tr><th scope="col">Task</th><th scope="col">Files or records</th><th scope="col">Verification</th><th scope="col">Status</th></tr></thead>
+<tbody>
+<tr><td>S0 · Hypothesized</td><td>Handbook and experiment catalog</td><td>Job relevance rationale, proposed hypotheses, data boundaries and accountable review roles.</td><td><span class="badge">In review</span></td></tr>
+<tr><td>S1 · Operationalized</td><td>Signed protocol, scenario/fixture catalog, evaluator and rubric revisions</td><td>Preregister outcomes and gates. Qualify authored synthetic worlds first and authorize separately scoped volunteer playtests.</td><td><span class="badge">Proposed</span></td></tr>
+<tr><td>S2 · Reliable</td><td>Calibration artifacts, variance estimates, drift baseline</td><td>Confirm independent rater agreement, accessible equivalent opportunities, replay and intervention attribution. Correct failures before shadow intake.</td><td><span class="badge">Proposed</span></td></tr>
+<tr><td>S3 · Preliminary evidence</td><td>Consented shadow protocol and results, deviations and uncertainty register</td><td>Check sample, burden, indicators, missingness and fairness in isolation. Limited evidence informs replication design only.</td><td><span class="badge">Proposed</span></td></tr>
+<tr><td>S4 · Prospective validation</td><td>Multi-cohort validation, authorized People linkage, held-out analyses</td><td>Verify frozen incremental forecasts, calibration, credible scope and independent reliability, subgroup and risk assessment.</td><td><span class="badge">Proposed</span></td></tr>
+<tr><td>S5 · Independently approved use</td><td>Scoped approval record, monitoring and rollback criteria</td><td>Independent ATC/OpenApproval review where applicable and authorized human decision governance. No automatic promotion. Make expiry and revocation enforceable.</td><td><span class="badge">Proposed</span></td></tr>
+</tbody></table></div>
+<figure class="diagram">
+<svg id="assessment-flow" width="100%" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" class="flowchart" style="max-width: 360px; background-color: transparent;" viewBox="4 4 360 608.7999877929688" role="graphics-document document" aria-roledescription="flowchart-v2" aria-describedby="chart-desc-assessment-flow" aria-labelledby="chart-title-assessment-flow">
+<title id="chart-title-assessment-flow">Approval gates for assessment research</title>
+<desc id="chart-desc-assessment-flow">Synthetic development and independent holdout precede separately approved human studies, prospective validation and independent scoped approval.</desc>
+<g>
+<marker id="assessment-flow_flowchart-v2-pointEnd" class="marker flowchart-v2" viewBox="0 0 10 10" refX="5" refY="5" markerUnits="userSpaceOnUse" markerWidth="8" markerHeight="8" orient="auto">
+<path d="M 0 0 L 10 5 L 0 10 z" class="arrowMarkerPath" style="stroke-width: 1; stroke-dasharray: 1, 0;"/>
+</marker>
+<marker id="assessment-flow_flowchart-v2-pointStart" class="marker flowchart-v2" viewBox="0 0 10 10" refX="4.5" refY="5" markerUnits="userSpaceOnUse" markerWidth="8" markerHeight="8" orient="auto">
+<path d="M 0 5 L 10 10 L 10 0 z" class="arrowMarkerPath" style="stroke-width: 1; stroke-dasharray: 1, 0;"/>
+</marker>
+<marker id="assessment-flow_flowchart-v2-pointEnd-margin" class="marker flowchart-v2" viewBox="0 0 11.5 14" refX="11.5" refY="7" markerUnits="userSpaceOnUse" markerWidth="10.5" markerHeight="14" orient="auto">
+<path d="M 0 0 L 11.5 7 L 0 14 z" class="arrowMarkerPath" style="stroke-width: 0; stroke-dasharray: 1, 0;"/>
+</marker>
+<marker id="assessment-flow_flowchart-v2-pointStart-margin" class="marker flowchart-v2" viewBox="0 0 11.5 14" refX="1" refY="7" markerUnits="userSpaceOnUse" markerWidth="11.5" markerHeight="14" orient="auto"><polygon points="0,7 11.5,14 11.5,0" class="arrowMarkerPath" style="stroke-width: 0; stroke-dasharray: 1, 0;"/>
+</marker>
+<marker id="assessment-flow_flowchart-v2-circleEnd" class="marker flowchart-v2" viewBox="0 0 10 10" refX="11" refY="5" markerUnits="userSpaceOnUse" markerWidth="11" markerHeight="11" orient="auto"><circle cx="5" cy="5" r="5" class="arrowMarkerPath" style="stroke-width: 1; stroke-dasharray: 1, 0;"/>
+</marker>
+<marker id="assessment-flow_flowchart-v2-circleStart" class="marker flowchart-v2" viewBox="0 0 10 10" refX="-1" refY="5" markerUnits="userSpaceOnUse" markerWidth="11" markerHeight="11" orient="auto"><circle cx="5" cy="5" r="5" class="arrowMarkerPath" style="stroke-width: 1; stroke-dasharray: 1, 0;"/>
+</marker>
+<marker id="assessment-flow_flowchart-v2-circleEnd-margin" class="marker flowchart-v2" viewBox="0 0 10 10" refY="5" refX="12.25" markerUnits="userSpaceOnUse" markerWidth="14" markerHeight="14" orient="auto"><circle cx="5" cy="5" r="5" class="arrowMarkerPath" style="stroke-width: 0; stroke-dasharray: 1, 0;"/>
+</marker>
+<marker id="assessment-flow_flowchart-v2-circleStart-margin" class="marker flowchart-v2" viewBox="0 0 10 10" refX="-2" refY="5" markerUnits="userSpaceOnUse" markerWidth="14" markerHeight="14" orient="auto"><circle cx="5" cy="5" r="5" class="arrowMarkerPath" style="stroke-width: 0; stroke-dasharray: 1, 0;"/>
+</marker>
+<marker id="assessment-flow_flowchart-v2-crossEnd" class="marker cross flowchart-v2" viewBox="0 0 11 11" refX="12" refY="5.2" markerUnits="userSpaceOnUse" markerWidth="11" markerHeight="11" orient="auto">
+<path d="M 1,1 l 9,9 M 10,1 l -9,9" class="arrowMarkerPath" style="stroke-width: 2; stroke-dasharray: 1, 0;"/>
+</marker>
+<marker id="assessment-flow_flowchart-v2-crossStart" class="marker cross flowchart-v2" viewBox="0 0 11 11" refX="-1" refY="5.2" markerUnits="userSpaceOnUse" markerWidth="11" markerHeight="11" orient="auto">
+<path d="M 1,1 l 9,9 M 10,1 l -9,9" class="arrowMarkerPath" style="stroke-width: 2; stroke-dasharray: 1, 0;"/>
+</marker>
+<marker id="assessment-flow_flowchart-v2-crossEnd-margin" class="marker cross flowchart-v2" viewBox="0 0 15 15" refX="17.7" refY="7.5" markerUnits="userSpaceOnUse" markerWidth="12" markerHeight="12" orient="auto">
+<path d="M 1,1 L 14,14 M 1,14 L 14,1" class="arrowMarkerPath" style="stroke-width: 2.5;"/>
+</marker>
+<marker id="assessment-flow_flowchart-v2-crossStart-margin" class="marker cross flowchart-v2" viewBox="0 0 15 15" refX="-3.5" refY="7.5" markerUnits="userSpaceOnUse" markerWidth="12" markerHeight="12" orient="auto">
+<path d="M 1,1 L 14,14 M 1,14 L 14,1" class="arrowMarkerPath" style="stroke-width: 2.5; stroke-dasharray: 1, 0;"/>
+</marker>
+<g class="root">
+<g class="clusters"/>
+<g class="edges edgePaths">
+<path d="M88,71.5999984741211L88,107.5999984741211" id="assessment-flow-L_A_B_0" class="edge-thickness-normal edge-pattern-solid edge-thickness-normal edge-pattern-solid flowchart-link" style="stroke-dasharray: 0 0 32 4; stroke-dashoffset: 0;;" data-edge="true" data-et="edge" data-id="L_A_B_0" data-points="W3sieCI6ODgsInkiOjcxLjU5OTk5ODQ3NDEyMTF9LHsieCI6ODgsInkiOjExMS41OTk5OTg0NzQxMjExfV0=" data-look="neo" marker-end="url(#assessment-flow_flowchart-v2-pointEnd-margin)"/>
+<path d="M88,171.1999969482422L88,207.1999969482422" id="assessment-flow-L_B_C_0" class="edge-thickness-normal edge-pattern-solid edge-thickness-normal edge-pattern-solid flowchart-link" style="stroke-dasharray: 0 0 32 4; stroke-dashoffset: 0;;" data-edge="true" data-et="edge" data-id="L_B_C_0" data-points="W3sieCI6ODgsInkiOjE3MS4xOTk5OTY5NDgyNDIyfSx7IngiOjg4LCJ5IjoyMTEuMTk5OTk2OTQ4MjQyMn1d" data-look="neo" marker-end="url(#assessment-flow_flowchart-v2-pointEnd-margin)"/>
+<path d="M88,270.7999954223633L88,283.7289276104978Q88,290.7999954223633 95.07106781186548,290.7999954223633L154.92893218813452,290.7999954223633Q162,290.7999954223633 162,297.87106323422876L162,306.7999954223633" id="assessment-flow-L_C_D_0" class="edge-thickness-normal edge-pattern-solid edge-thickness-normal edge-pattern-solid flowchart-link" style="stroke-dasharray: 0 0 100.67169189453125 4; stroke-dashoffset: 0;;" data-edge="true" data-et="edge" data-id="L_C_D_0" data-points="W3sieCI6ODgsInkiOjI3MC43OTk5OTU0MjIzNjMzfSx7IngiOjg4LCJ5IjoyOTAuNzk5OTk1NDIyMzYzM30seyJ4IjoxNjIsInkiOjI5MC43OTk5OTU0MjIzNjMzfSx7IngiOjE2MiwieSI6MzEwLjc5OTk5NTQyMjM2MzN9XQ==" data-look="neo" marker-end="url(#assessment-flow_flowchart-v2-pointEnd-margin)"/>
+<path d="M184,405.5999984741211L184,441.5999984741211" id="assessment-flow-L_D_E_0" class="edge-thickness-normal edge-pattern-solid edge-thickness-normal edge-pattern-solid flowchart-link" style="stroke-dasharray: 0 0 32 4; stroke-dashoffset: 0;;" data-edge="true" data-et="edge" data-id="L_D_E_0" data-points="W3sieCI6MTg0LCJ5Ijo0MDUuNTk5OTk4NDc0MTIxMX0seyJ4IjoxODQsInkiOjQ0NS41OTk5OTg0NzQxMjExfV0=" data-look="neo" marker-end="url(#assessment-flow_flowchart-v2-pointEnd-margin)"/>
+<path d="M184,505.1999969482422L184,541.1999969482422" id="assessment-flow-L_E_F_0" class="edge-thickness-normal edge-pattern-solid edge-thickness-normal edge-pattern-solid flowchart-link" style="stroke-dasharray: 0 0 32 4; stroke-dashoffset: 0;;" data-edge="true" data-et="edge" data-id="L_E_F_0" data-points="W3sieCI6MTg0LCJ5Ijo1MDUuMTk5OTk2OTQ4MjQyMn0seyJ4IjoxODQsInkiOjU0NS4xOTk5OTY5NDgyNDIyfV0=" data-look="neo" marker-end="url(#assessment-flow_flowchart-v2-pointEnd-margin)"/>
+<path d="M280,171.1999969482422L280,283.7289276104978Q280,290.7999954223633 272.9289321881345,290.7999954223633L213.07106781186548,290.7999954223633Q206,290.7999954223633 206,297.87106323422876L206,306.7999954223633" id="assessment-flow-L_G_D_0" class="edge-thickness-normal edge-pattern-dotted edge-thickness-normal edge-pattern-solid flowchart-link" style="stroke-dasharray: 0 0 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 4; stroke-dashoffset: 0;;" data-edge="true" data-et="edge" data-id="L_G_D_0" data-points="W3sieCI6MjgwLCJ5IjoxNzEuMTk5OTk2OTQ4MjQyMn0seyJ4IjoyODAsInkiOjI5MC43OTk5OTU0MjIzNjMzfSx7IngiOjIwNiwieSI6MjkwLjc5OTk5NTQyMjM2MzN9LHsieCI6MjA2LCJ5IjozMTAuNzk5OTk1NDIyMzYzM31d" data-look="neo" marker-end="url(#assessment-flow_flowchart-v2-pointEnd-margin)"/>
+</g>
+<g class="edgeLabels">
+<g class="edgeLabel" transform="translate(279.9765625, 240.99999618530273)">
+<g class="label" data-id="L_G_D_0" transform="translate(0, -18.799999237060547)">
+<g>
+<rect class="background" style="" x="-74.9765625" y="-1" width="149.953125" height="39.599998474121094"/>
+<text y="-10.1" text-anchor="middle" style=""><tspan class="text-outer-tspan row" x="0" y="-0.1em" dy="1.1em" text-anchor="middle"><tspan font-style="normal" class="text-inner-tspan" font-weight="normal">Authorized</tspan><tspan font-style="normal" class="text-inner-tspan" font-weight="normal"> research</tspan></tspan><tspan class="text-outer-tspan row" x="0" y="1em" dy="1.1em" text-anchor="middle"><tspan font-style="normal" class="text-inner-tspan" font-weight="normal">linkage</tspan><tspan font-style="normal" class="text-inner-tspan" font-weight="normal"> only</tspan></tspan>
+</text>
+</g>
+</g>
+</g>
+</g>
+<g class="nodes">
+<g class="node default" id="assessment-flow-flowchart-A-0" data-look="neo" transform="translate(88, 41.79999923706055)">
+<rect class="basic label-container" style="" x="-76" y="-29.799999237060547" width="152" height="59.599998474121094"/>
+<g class="label" style="" transform="translate(0, -17.799999237060547)">
+<rect/>
+<g>
+<rect class="background" style="stroke: none"/>
+<text y="-10.1" style=""><tspan class="text-outer-tspan row" x="0" y="-0.1em" dy="1.1em"><tspan font-style="normal" class="text-inner-tspan" font-weight="normal">Authored</tspan></tspan><tspan class="text-outer-tspan row" x="0" y="1em" dy="1.1em"><tspan font-style="normal" class="text-inner-tspan" font-weight="normal">synthetic</tspan><tspan font-style="normal" class="text-inner-tspan" font-weight="normal"> worlds</tspan></tspan>
+</text>
+</g>
+</g>
+</g>
+<g class="node default" id="assessment-flow-flowchart-B-1" data-look="neo" transform="translate(88, 141.39999771118164)">
+<rect class="basic label-container" style="" x="-76" y="-29.799999237060547" width="152" height="59.599998474121094"/>
+<g class="label" style="" transform="translate(0, -17.799999237060547)">
+<rect/>
+<g>
+<rect class="background" style="stroke: none"/>
+<text y="-10.1" style=""><tspan class="text-outer-tspan row" x="0" y="-0.1em" dy="1.1em"><tspan font-style="normal" class="text-inner-tspan" font-weight="normal">Autoresearch</tspan></tspan><tspan class="text-outer-tspan row" x="0" y="1em" dy="1.1em"><tspan font-style="normal" class="text-inner-tspan" font-weight="normal">development</tspan></tspan>
+</text>
+</g>
+</g>
+</g>
+<g class="node default" id="assessment-flow-flowchart-C-3" data-look="neo" transform="translate(88, 240.99999618530273)">
+<rect class="basic label-container" style="" x="-76" y="-29.799999237060547" width="152" height="59.599998474121094"/>
+<g class="label" style="" transform="translate(0, -17.799999237060547)">
+<rect/>
+<g>
+<rect class="background" style="stroke: none"/>
+<text y="-10.1" style=""><tspan class="text-outer-tspan row" x="0" y="-0.1em" dy="1.1em"><tspan font-style="normal" class="text-inner-tspan" font-weight="normal">Independent</tspan></tspan><tspan class="text-outer-tspan row" x="0" y="1em" dy="1.1em"><tspan font-style="normal" class="text-inner-tspan" font-weight="normal">holdout</tspan></tspan>
+</text>
+</g>
+</g>
+</g>
+<g class="node default" id="assessment-flow-flowchart-D-5" data-look="neo" transform="translate(184, 358.1999969482422)">
+<rect class="basic label-container" style="" x="-76" y="-47.400001525878906" width="152" height="94.80000305175781"/>
+<g class="label" style="" transform="translate(0, -35.400001525878906)">
+<rect/>
+<g>
+<rect class="background" style="stroke: none"/>
+<text y="-10.1" style=""><tspan class="text-outer-tspan row" x="0" y="-0.1em" dy="1.1em"><tspan font-style="normal" class="text-inner-tspan" font-weight="normal">Separately</tspan></tspan><tspan class="text-outer-tspan row" x="0" y="1em" dy="1.1em"><tspan font-style="normal" class="text-inner-tspan" font-weight="normal">approved</tspan></tspan><tspan class="text-outer-tspan row" x="0" y="2.1em" dy="1.1em"><tspan font-style="normal" class="text-inner-tspan" font-weight="normal">volunteer</tspan><tspan font-style="normal" class="text-inner-tspan" font-weight="normal"> and</tspan></tspan><tspan class="text-outer-tspan row" x="0" y="3.2em" dy="1.1em"><tspan font-style="normal" class="text-inner-tspan" font-weight="normal">shadow</tspan><tspan font-style="normal" class="text-inner-tspan" font-weight="normal"> studies</tspan></tspan>
+</text>
+</g>
+</g>
+</g>
+<g class="node default" id="assessment-flow-flowchart-E-7" data-look="neo" transform="translate(184, 475.39999771118164)">
+<rect class="basic label-container" style="" x="-76" y="-29.799999237060547" width="152" height="59.599998474121094"/>
+<g class="label" style="" transform="translate(0, -17.799999237060547)">
+<rect/>
+<g>
+<rect class="background" style="stroke: none"/>
+<text y="-10.1" style=""><tspan class="text-outer-tspan row" x="0" y="-0.1em" dy="1.1em"><tspan font-style="normal" class="text-inner-tspan" font-weight="normal">Prospective</tspan></tspan><tspan class="text-outer-tspan row" x="0" y="1em" dy="1.1em"><tspan font-style="normal" class="text-inner-tspan" font-weight="normal">validation</tspan></tspan>
+</text>
+</g>
+</g>
+</g>
+<g class="node default" id="assessment-flow-flowchart-F-9" data-look="neo" transform="translate(184, 574.9999961853027)">
+<rect class="basic label-container" style="" x="-76" y="-29.799999237060547" width="152" height="59.599998474121094"/>
+<g class="label" style="" transform="translate(0, -17.799999237060547)">
+<rect/>
+<g>
+<rect class="background" style="stroke: none"/>
+<text y="-10.1" style=""><tspan class="text-outer-tspan row" x="0" y="-0.1em" dy="1.1em"><tspan font-style="normal" class="text-inner-tspan" font-weight="normal">Independent</tspan></tspan><tspan class="text-outer-tspan row" x="0" y="1em" dy="1.1em"><tspan font-style="normal" class="text-inner-tspan" font-weight="normal">scoped</tspan><tspan font-style="normal" class="text-inner-tspan" font-weight="normal"> approval</tspan></tspan>
+</text>
+</g>
+</g>
+</g>
+<g class="node default" id="assessment-flow-flowchart-G-10" data-look="neo" transform="translate(280, 141.39999771118164)">
+<rect class="basic label-container" style="" x="-76" y="-29.799999237060547" width="152" height="59.599998474121094"/>
+<g class="label" style="" transform="translate(0, -17.799999237060547)">
+<rect/>
+<g>
+<rect class="background" style="stroke: none"/>
+<text y="-10.1" style=""><tspan class="text-outer-tspan row" x="0" y="-0.1em" dy="1.1em"><tspan font-style="normal" class="text-inner-tspan" font-weight="normal">Hire</tspan><tspan font-style="normal" class="text-inner-tspan" font-weight="normal"> operational</tspan></tspan><tspan class="text-outer-tspan row" x="0" y="1em" dy="1.1em"><tspan font-style="normal" class="text-inner-tspan" font-weight="normal">workflow</tspan></tspan>
+</text>
+</g>
+</g>
+</g>
+</g>
+</g>
+</g>
+<defs><filter id="assessment-flow-drop-shadow" height="130%" width="130%"><feDropShadow dx="4" dy="4" stdDeviation="0" flood-opacity="0.06" flood-color="#000000"/></filter>
+</defs>
+<defs><filter id="assessment-flow-drop-shadow-small" height="150%" width="150%"><feDropShadow dx="2" dy="2" stdDeviation="0" flood-opacity="0.06" flood-color="#000000"/></filter>
+</defs><linearGradient id="assessment-flow-gradient" gradientUnits="objectBoundingBox" x1="0%" y1="0%" x2="100%" y2="0%"><stop offset="0%" stop-color="#1c466b" stop-opacity="1"/><stop offset="100%" stop-color="hsl(85.7142857143, 0%, 81.7647058824%)" stop-opacity="1"/></linearGradient></svg>
+<figcaption>Evidence and review gates from synthetic development to scoped operational approval.</figcaption>
+</figure>
+<details class="mermaid-source"><summary>Diagram source</summary>
+<pre>flowchart TD
+  accTitle: Approval gates for assessment research
+  accDescr: Synthetic development and independent holdout precede separately approved human studies, prospective validation and independent scoped approval.
+  A[&quot;Authored synthetic worlds&quot;] --&gt; B[&quot;Autoresearch development&quot;]
+  B --&gt; C[&quot;Independent holdout&quot;]
+  C --&gt; D[&quot;Separately approved volunteer and shadow studies&quot;]
+  D --&gt; E[&quot;Prospective validation&quot;]
+  E --&gt; F[&quot;Independent scoped approval&quot;]
+  G[&quot;Hire operational workflow&quot;] -. &quot;Authorized research linkage only&quot; .-&gt; D</pre>
+</details>
+<h3>Risks, verification and open decisions</h3>
+<ul>
+<li><strong>Construct substitution.</strong> Job analysis and observable anchors must support role relevance and allow multiple strategies. Predefine alternative explanations and test paths/access with independent reviewers.</li>
+<li><strong>Equivalent on average, unfair in context.</strong> Require opportunity-level checks and examine role, variant, accessibility and authorized subgroup evidence with intervals. Set subgroup precision and practical floor values before S1. Disclose any indeterminate scope.</li>
+<li><strong>Leakage, expired approval or stale evaluator.</strong> Verify split authorization and nominations, study-store access, consent withdrawal, correction/deletion cascade and restore suppression. Pin current pack, evaluator and rubric identities. Challenge revocation and rollback in synthetic assurance tests.</li>
+<li><strong>External authority.</strong> Before using a cross-repo interface, confirm the actual Hire, Work-sample, People, Atlas, Veil, Attest and assurance contracts and service owners against mono. Confirm jurisdictional requirements, which roles and levels are eligible, retention windows, approval authorities and resourcing.</li>
+</ul>
+</section>
+
+<section id="literature">
+<h2>Evidence map and literature gaps</h2>
+<p>These sources shape design or analysis choices. Each row identifies the scope of the evidence and a question this program still needs to test.</p>
+<div class="table"><table>
+<caption>Research evidence map</caption>
+<thead><tr><th scope="col">Source</th><th scope="col">Relevance and limit</th><th scope="col">Gap to test</th></tr></thead>
+<tbody>
+<tr><td>Evidentiary design and validation guidance</td><td>Mislevy, Almond and Lukas (2004, CSE Report 632) describe claim–evidence–task design. SIOP's 2023 AI-based assessment recommendations remain a research lead pending bibliographic verification. <a href="https://eric.ed.gov/?id=ED483399">Evidence-centered design</a>.</td><td>Show how anchors and opportunities perform in specific role, skin, interviewer and AI-mode settings.</td></tr>
+<tr><td>Selection validity and selected labels</td><td>Sackett et al. revisits validity estimates and overcorrection for range restriction. Lakkaraju et al. illustrates evaluating predictions under selected labels. These motivate sensitivity analysis; neither identifies performance of rejected applicants in this program. <a href="https://doi.org/10.1037/apl0000994">Sackett et al.</a> · <a href="https://doi.org/10.1145/3097983.3098066">Lakkaraju et al.</a></td><td>Estimate incremental prospective validity with ranges, selection, context and missingness visible.</td></tr>
+<tr><td>Interview conditions and fairness</td><td>Behroozi et al. studies stress in a particular technical whiteboard setting. Raghavan et al. examines algorithmic hiring claims and practices. These inform burden, controls and oversight without establishing transfer across settings. <a href="https://doi.org/10.1145/3368089.3409712">Behroozi et al.</a> · <a href="https://arxiv.org/abs/1906.09208">Raghavan et al. preprint</a></td><td>Test mode effects and assess opportunity parity, burden, adverse impact and subgroup uncertainty locally.</td></tr>
+<tr><td>Public work as context</td><td>Hauff and Gousios matches profiles to job ads. Mockus and Herbsleb explores expertise discovery. Marlow and Dabbish reports a small qualitative study of recruitment signals. Kalliamvakou et al. documents pitfalls in mining GitHub. None supplies individual hiring calibration here. <a href="https://doi.org/10.1109/MSR.2015.41">Profile matching</a> · <a href="https://doi.org/10.1145/581400.581401">Expertise Browser</a> · <a href="https://doi.org/10.1145/2441776.2441794">Activity traces</a> · <a href="https://doi.org/10.1145/2597073.2597074">GitHub perils</a></td><td>Validate provenance, contribution attribution, absence-neutral alternatives and incremental value conditional on other evidence.</td></tr>
+<tr><td>Artifact extraction and work measurement</td><td>GumTree provides fine-grained structural differencing. RefactoringMiner detects historical refactors. SPACE describes multidimensional developer productivity. Extraction and activity context cannot validate individual competence. <a href="https://doi.org/10.1145/2642937.2642982">GumTree</a> · <a href="https://doi.org/10.1145/3180155.3180206">RefactoringMiner</a> · <a href="https://doi.org/10.1145/3454122.3454124">SPACE</a></td><td>Check developer role attribution, technical semantics, false positives and evidence independent of activity volume.</td></tr>
+<tr><td>Executable model benchmarks</td><td>SWE-bench evaluates language models resolving GitHub issues. Use its general lesson about executable task checks to inform synthetic qualification. It supplies no human hiring validity. <a href="https://arxiv.org/abs/2310.06770">SWE-bench preprint</a></td><td>Qualify generated tasks and collaborators separately from validating human assessment.</td></tr>
+</tbody></table></div>
+</section>
+</main>
+</body>
+</html>
