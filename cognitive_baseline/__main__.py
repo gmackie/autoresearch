@@ -10,8 +10,20 @@ from . import data, evaluate
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output-dir", required=True, type=Path, help="new directory for the experiment artifacts")
+    parser.add_argument("--portfolio", action="store_true", help="run all ten suites and capture fleet timing")
     args = parser.parse_args()
     try:
+        if args.portfolio:
+            from . import portfolio
+
+            fixtures = portfolio.build()
+            artifacts = portfolio.run(fixtures, portfolio.check_manifest(fixtures))
+            args.output_dir.mkdir(parents=True, exist_ok=False)
+            for name, content in artifacts.items():
+                (args.output_dir / name).write_bytes(content)
+            print(args.output_dir / "report.json")
+            return
+
         roots, merges = data.build()
         manifest = data.check_manifest(roots, merges)
         train, holdout = data.partition(roots)

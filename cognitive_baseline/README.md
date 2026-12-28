@@ -40,3 +40,34 @@ Merge risk is binary for prediction. The separate textual and semantic labels re
 The fixed routing rule accepted 147 roots at 785.9 tokens per acceptance. Fitted routing's exploratory 95% interval for the paired cost difference versus solo was −31.5 to +10.0 tokens per acceptance. The fitted merge policy missed 44 of 77 conflicts at the fixed 0.5 threshold, including 11 of 19 semantic conflicts.
 
 These scores describe publicly reproducible synthetic fixtures. Tokens stand in for task cost, provider calls and charges are zero, and infrastructure is unpriced. The simulator measures no real quality, latency or tokenization. A next experiment can freeze independently authored cases, check textual merge labels against Git and semantic labels against project tests, then compare the same routing arms under a shared budget and an independent acceptance test.
+
+## Ten-suite CPU portfolio
+
+Run from the repository root with standard-library Python and Git on PATH.
+
+```sh
+python3 -m cognitive_baseline --portfolio --output-dir results/cognitive-portfolio
+```
+
+The portfolio verifies [the pinned fixture manifest](portfolio_manifest.json) before executing. Git uses `merge-file --stdout` on temporary synthetic files. The command writes deterministic `dataset.json`, `manifest.json`, `observations.json`, `experiments.jsonl` and `report.json`. The JSONL groups each baseline and candidate by suite, seals each row and binds both rows to the same contract, confirmation cases and observations. All rows carry an ineligible promotion status. `fleet-profile.json` is a separate machine-dependent receipt with seven timed samples per arm and workload, linked to the contract and the exact-output parity checks. The report is the completion marker. Use a new output directory for retries.
+
+The public confirmation fixtures have separate authored families from development. They were authored here, so confirmation measures behavior over a separate fixture set and does not provide external authorship or a blinded evaluation. Most methods are fixed rules. Token transfer alone carries fitted parameters from v1's verified training split into a new fixture recipe with no refit.
+
+| Suite | CPU comparison | Confirmation result |
+| --- | --- | --- |
+| Delegation | Execute solo scans and read-only index lookups against the same text sections, fixed root cap and separately stored expected answers. Debit both readers and writers for charged whitespace-delimited word units; allow a stale-hint retry under the same budget. | Solo accepted 6/24 at 22.0 units per accepted root. Consultation accepted 12/24 at 22.5 units, with six budget stops. |
+| Merge | Compare fixed-coordinate labels with Git and validate the textually compatible result against a quota and configuration-schema invariant. | Two of seven labels disagree. Git reports adjacent-line conflicts even where independent coordinate replacements are valid or would fail a semantic check. |
+| Tokens | Replay new workload families under the same v1 budget guardrails. Score the frozen v1 bucket model and strategy constant on admitted arms. | MAE 157.2 → 145.8 on 38 admitted arms, 11 budget-exhausted. P90 coverage fell from 81.6% to 71.1%. |
+| Progress | Compare a failure-count alarm and a repeated-action/unchanged-state rule using only the task prefix. Score against authored eventual outcomes. | 4/8 → 6/8 correct, with one miss and one false alarm for the candidate. |
+| Context | Compare plain term overlap and rarity weighting; enforce access before ranking for both. | Recall 50% → 75%, zero access violations. |
+| Tools | Compare lexical ranking and alias plus required-argument filtering on a synthetic tool registry. | Correct selections 0/6 → 6/6, including three valid abstentions. Tools are not invoked. |
+| Reconcile | Compare flat and recursive three-way JSON-object reconciliation with abstention on incompatible edits. | 5/6 → 6/6 exact, zero unsafe outputs. |
+| Compress | Compare whole-line prefix truncation and evidence-first extraction under the same word cap. | 0/12 → 8/12 evidence lines retained. The candidate fully preserved evidence on 2/6 cases. |
+| IR | Compare strict JSON-to-IR translation and bounded digit-string repair with an explicit schema and duplicate-key rejection. | 7/8 → 8/8 exact, zero unsafe outputs. |
+| Fleet | Compare repeated CPU JSON parsing and exact-input reuse on identical workload output, with a fresh cache for each pass. | 768 → 328 parses across three profiles, with exact output parity. Timings are local wall-clock samples. Energy, infrastructure cost and GPU crossover remain unmeasured. |
+
+### AutoLab lineage
+
+- The earlier AutoLab branch independently recomputed candidate checkpoint scores and defined paired seeds, a fixed evaluator and explicit eligibility checks. The portfolio carries over those evidence conventions using local synthetic inputs and separately scored outputs. [Checkpoint evaluator and paired-seed source](https://github.com/gmackie/autoresearch/commit/f0bc704be3ae92368d26224d3f0d6a4d1118b1e5)
+- AutoLab preserved an interrupted paired baseline after contention invalidated the comparison. Two verified seeds yielded no completed baseline, champion, candidate or learning label. This portfolio retains unsuccessful cases and separates fixture observations from promotion eligibility. [Interrupted baseline record](https://github.com/gmackie/autoresearch/blob/304d760eb94c05b293f92be7eccf263b223759a5/docs/validation/2026-09-24-paired-interruption.json)
+- Earlier compatibility work verified the Gentrellis runner protocol at a pinned source revision. Live dispatch still requires a recovered and pinned core, exact candidate and evaluator binding, a durable idempotency and cost-settlement boundary, and independent qualification. The portfolio runs locally and the history format is an Autoresearch artifact. [AutoLab recovery and compatibility findings](https://github.com/gmackie/autoresearch/blob/a5659f7f273fa3d24067c8f6dded3453b87bdc72/docs/autolab-recovery.md)
