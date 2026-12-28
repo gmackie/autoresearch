@@ -256,3 +256,24 @@ The evaluator runs Git three-way merge in scratch files and compares its output 
 | Behavioral conflicts detected by the eight-input smoke test | 197 of 229 |
 
 Of the 229 witnessed conflicts, 175 had at least one violating input where the parent changes did not demand incompatible outcomes. The eight-input smoke test missed 32 cases. This is a finite-domain dynamic implementation of the paper's preservation rule. All fixtures derive from one arithmetic template, so these counts cannot estimate real-world conflict prevalence or prove semantic equivalence outside the tested domain.
+
+### Historical public repository merges
+
+The [pinned inputs](public_merge_manifest.json) cover one jsoup merge from the SAM study and one EditorConfig for NetBeans merge from the SCAM study. The runner fetches public Git objects by commit ID, checks tree IDs and parent order, and replays the full tree with the pinned merge base. It compiles exact upstream Java sources with annotation processing disabled and runs focused probes. For EditorConfig it uses checksum-pinned NetBeans RELEASE90 modules and headless preferences and UTF-8 services over the real filesystem. The historical project declared RELEASE80. This exercises plugin behavior outside the IDE.
+
+Run with Python 3.12+, a Git version supporting `merge-tree --merge-base`, and JDK 17+.
+
+```sh
+python3 -m cognitive_baseline.public_merge --fetch \
+  --inputs-dir results/public-merge-inputs \
+  --output-dir results/public-merge-validation
+```
+
+Omit `--fetch` to rerun using cached inputs. Use a fresh output directory for each run. Compare `observations.json` and `report.json` byte for byte and inspect `toolchain.json` separately. Replayed trees that match a tree already observed reuse that observation.
+
+| Repository | Git replay | Behavioral result |
+| --- | --- | --- |
+| jsoup | Exact published tree | One of seven raw outputs flagged both parents. Measuring text whitespace and indentation independently showed that the merge preserved both changes in that probe. |
+| EditorConfig for NetBeans | Exact published tree | The right parent and merge skipped inserting a requested newline. Base, left and the historical fix inserted it. The three controls kept their expected file bytes in all revisions. |
+
+Both cases passed the pointwise parent-preservation check on the selected properties. The EditorConfig requirement still failed in the merge because the right parent had already disabled the rule. A future validation set should include independently specified requirements and known merge-introduced regressions, sampled by repository. These two hand-selected examples provide no precision or recall estimate. [SAM study](https://arxiv.org/abs/2310.02395) · [SCAM artifact](https://github.com/ward/semantic-merge-conflicts-scam2023/tree/3b002f0f5d9571de779c44ca4a088808a224cf25) · [Experiment plan](https://aokp9otrf59w.postplan.dev)
