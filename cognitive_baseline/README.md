@@ -277,3 +277,33 @@ Omit `--fetch` to rerun using cached inputs. Use a fresh output directory for ea
 | EditorConfig for NetBeans | Exact published tree | The right parent and merge skipped inserting a requested newline. Base, left and the historical fix inserted it. The three controls kept their expected file bytes in all revisions. |
 
 Both cases passed the pointwise parent-preservation check on the selected properties. The EditorConfig requirement still failed in the merge because the right parent had already disabled the rule. A future validation set should include independently specified requirements and known merge-introduced regressions, sampled by repository. These two hand-selected examples provide no precision or recall estimate. [SAM study](https://arxiv.org/abs/2310.02395) · [SCAM artifact](https://github.com/ward/semantic-merge-conflicts-scam2023/tree/3b002f0f5d9571de779c44ca4a088808a224cf25) · [Experiment plan](https://aokp9otrf59w.postplan.dev)
+
+### Repository-grouped validation
+
+The grouped evaluation re-scores **published** SAM outcomes against the authors’ manual labels for local interference. It joins the annotated CSV to the published appendix using repository, merge commit, class and declaration. It checks the published totals before excluding all jsoup rows from the holdout. EditorConfig for NetBeans, the other pilot repository, is absent from SAM. One known flaky alert counts as invalid and does not count as a confirmed detection.
+
+```sh
+python3 -m cognitive_baseline.grouped_merge --fetch \
+  --inputs-dir results/grouped-merge-inputs --output-dir results/grouped-merge-validation
+```
+
+The holdout contains 81 declarations in 47 merges from 30 repositories. The published detector confirmed 9 of 25 labeled interferences (36% recall), in 5 of the 14 repositories with labeled positives. Giving each of those 14 repositories the same weight yields 30.4% recall. Of 12 published alerts, nine were confirmed, two were on manually negative cases and one was invalid due to flakiness. This is a reanalysis of external outcomes. SAM selected changes that touch the same Java declaration, and its labels measure local interference, which can include behavior changes that compose successfully.
+
+For an independent check, the probe runner compiles the relevant exact upstream sources at the base, each parent, the published merge, the scratch Git replay if clean, and the fix where available. The Java probes use pinned supporting library releases. The Sass probe uses a locked Dart Sass installation. Set up the probes with Node/npm, JDK 17+, and Git with `merge-tree --merge-base`.
+
+```sh
+mkdir -p results/grouped-merge-inputs/sass
+cp cognitive_baseline/grouped_merge_probes/package*.json results/grouped-merge-inputs/sass/
+npm ci --prefix results/grouped-merge-inputs/sass --ignore-scripts --no-audit --no-fund
+python3 -m cognitive_baseline.grouped_merge_probe --fetch \
+  --inputs-dir results/grouped-merge-inputs --output-dir results/grouped-merge-probes \
+  --sass results/grouped-merge-inputs/sass/node_modules/.bin/sass
+```
+
+| Repository | Scratch Git replay | Independent result |
+| --- | --- | --- |
+| ANTLR | Exact published tree | Both parent keyword additions survive in the Python 2 and 3 reserved-word sets. The `class` keyword was missing from the tested sets in every revision. |
+| Retrofit | Exact published tree | The merge meets all four URL expectations, including preserving a static query while skipping a null dynamic query. Comparing against parent outputs can demand the malformed path from one parent and unwanted null parameter from the other. |
+| U.S. Web Design System | Textual conflict | The historical merge introduces a Sass compilation failure. The base, both parents and the subsequent fix compile the checkbox package. |
+
+The three independent cases were selected for requirements that can run locally with small dependencies. They yielded one merge-introduced build failure and zero confirmed merge-introduced runtime failures. Their outcomes do not estimate the prevalence of either kind of regression. [SAM study appendix](https://spgroup.github.io/papers/sam-semantic-merge-tool.html) · [USWDS fix](https://github.com/uswds/uswds/commit/34750603d0571392f3814cdbd43a39a24965d465) · [Experiment plan](https://0a6hj8f8a1qn.postplan.dev)

@@ -1,0 +1,105 @@
+{
+  "schema": "autoresearch.cognitive.grouped-merge-probe-inputs.v1",
+  "cases": [
+    {
+      "id": "antlr4",
+      "repository": "https://github.com/antlr/antlr4",
+      "revisions": {
+        "base": {
+          "commit": "d0fb48c2b89128158950f4b32a61d50d52d981ea",
+          "tree": "9ab8cc3357164e6fe00a79043f7b24dab63cdd90"
+        },
+        "left": {
+          "commit": "196c4d59132170a3e849e445da54cefc6ea2db45",
+          "tree": "5f3af1cf511e2d2c5e47a4e66b489a39675b31fb"
+        },
+        "right": {
+          "commit": "99b2d6616ff03d3b0e4751880ff652dd6641c586",
+          "tree": "a4ce0785ad092fb9d5fbadc6b07717496474f22f"
+        },
+        "published": {
+          "commit": "69ff2669eec265e25721dbc27cb00f6c381d0b41",
+          "tree": "c85a87fff3b83c3fc876e64e71104c384959aa58"
+        }
+      }
+    },
+    {
+      "id": "retrofit",
+      "repository": "https://github.com/square/retrofit",
+      "revisions": {
+        "base": {
+          "commit": "89a60f7f15a9200e0cf8fe157a61caaeba104f7c",
+          "tree": "296f2103f1343bae79399d23c9b8b5d5a3471987"
+        },
+        "left": {
+          "commit": "e5a6738c3b52d8bcaf4952389dae702c8d6e0cfd",
+          "tree": "202ea498b42693c41beee188fcd740c019b66612"
+        },
+        "right": {
+          "commit": "931e29caa3478c546632d29baad3cb250e0c7b52",
+          "tree": "bd2aa272c9741691a452819fe121e983d2d3a568"
+        },
+        "published": {
+          "commit": "71f622ce51031b152a0be6ad5facfb27a654bf5a",
+          "tree": "e266221be34a8cfaa31d87bcd219dea7732e1eef"
+        }
+      }
+    },
+    {
+      "id": "uswds",
+      "repository": "https://github.com/uswds/uswds",
+      "revisions": {
+        "base": {
+          "commit": "18e648028a624f387d7999fd6f2c287c56f021ad",
+          "tree": "01b601bd819d1c21842eb062f177de73dfd3b2f6"
+        },
+        "left": {
+          "commit": "7a4e6505f1a451adbc2d6f79bfdc4ce26c90d083",
+          "tree": "76b3fd864bda45b961c8b067540b1e50361e8dde"
+        },
+        "right": {
+          "commit": "70f6c0d64e5153b5dc547c0c127ad0c6cdad69ca",
+          "tree": "ed06066315671bc394b53f1fbc7b045c3b525495"
+        },
+        "published": {
+          "commit": "b5cd011ae7aa7eafd7f4511af849350154286b6a",
+          "tree": "901b6ee72b50ab7fc0d65bb060ab5c32636caeac"
+        },
+        "fix": {
+          "commit": "34750603d0571392f3814cdbd43a39a24965d465",
+          "tree": "25364e507ad4c36a279b5528ee35457a091d0a00"
+        }
+      }
+    }
+  ],
+  "inputs": [
+    {
+      "name": "antlr4-4.5.3.jar",
+      "repository": "antlr4",
+      "bytes": 1485121,
+      "url": "https://repo.maven.apache.org/maven2/org/antlr/antlr4/4.5.3/antlr4-4.5.3.jar",
+      "sha256": "a32de739cfdf515774e696f91aa9697d2e7731e5cb5045ca8a4b657f8b1b4fb4"
+    },
+    {
+      "name": "antlr4-runtime-4.5.3.jar",
+      "repository": "antlr4",
+      "bytes": 302248,
+      "url": "https://repo.maven.apache.org/maven2/org/antlr/antlr4-runtime/4.5.3/antlr4-runtime-4.5.3.jar",
+      "sha256": "93bca08ec995caeaaf60bdf80035a0be8507fcdabd3c2618fd8c5aab4444a752"
+    },
+    {
+      "name": "ST4-4.0.8.jar",
+      "repository": "antlr4",
+      "bytes": 239543,
+      "url": "https://repo.maven.apache.org/maven2/org/antlr/ST4/4.0.8/ST4-4.0.8.jar",
+      "sha256": "58caabc40c9f74b0b5993fd868e0f64a50c0759094e6a251aaafad98edfc7a3b"
+    },
+    {
+      "name": "retrofit-1.0.0.jar",
+      "repository": "retrofit",
+      "bytes": 79120,
+      "url": "https://repo.maven.apache.org/maven2/com/squareup/retrofit/retrofit/1.0.0/retrofit-1.0.0.jar",
+      "sha256": "b356cf53b859a4215b4de40e16c30f84364cf1fe5e00c7380e92075be678f6ee"
+    }
+  ]
+}
