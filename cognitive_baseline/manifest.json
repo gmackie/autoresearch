@@ -1,0 +1,27 @@
+{
+  "dataset_sha256": "3a3aea6915bea661da367b5eacad3f514d62ec3c55451dfe56c098de71b37f53",
+  "eligibility": "public synthetic research only",
+  "generator": "cognitive_baseline/data.py",
+  "labels": {
+    "delegation": "simulated verification and root budget settlement",
+    "merge": "fixed-coordinate replacement collision, then quota invariant"
+  },
+  "license": "MIT per repository README",
+  "schema": "autoresearch.cognitive.synthetic.v1",
+  "seed": 20261228,
+  "source": "repository-authored synthetic fixtures",
+  "splits": {
+    "holdout": {
+      "cases_per_suite": 288,
+      "data_sha256": "b061841f1fdc8b21b77980ea2097ce353d88ebdbb818f8134622423189dee216",
+      "groups": 12,
+      "membership_sha256": "fb6263de1a169da5dc350b7376716f9e765281ee89bea2d8e3b9728f017071ff"
+    },
+    "train": {
+      "cases_per_suite": 576,
+      "data_sha256": "177f2d2d98bed2b50b6bd4ab933f318926c3e13bdb73959ff3b778a6b6258d80",
+      "groups": 24,
+      "membership_sha256": "c5abc7061318978e0685118722e48924020515136df9f2698d4c9ecc7bfc813e"
+    }
+  }
+}
