@@ -22,6 +22,7 @@ KanBanger project, Source repository and Runway plan/deployment identities are p
 
 The private Site exposes a 29-tool MCP implementation with shared authorization, repository resources/events, retrieval trial tasks and live subscriptions. The committed source includes isolation, recovery, integrity, UI and protocol tests plus the detailed plan and observed qualification.
 
+- [Evidence-centered playful assessment and hiring research](docs/plans/2026-12-28-playful-assessment-research.html) (proposed handbook and experiment catalog)
 - [Current implementation and remaining gates](apps/research-workspace/docs/IMPLEMENTATION-STATUS.md)
 - [Repository execution contract and operations](apps/research-workspace/docs/REPOSITORY-EXECUTION.md)
 - [Actual Source qualification](apps/research-workspace/docs/REPOSITORY-QUALIFICATION.md)
