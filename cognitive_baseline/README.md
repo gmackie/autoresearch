@@ -231,3 +231,28 @@ The grader uses fresh macOS Seatbelt workers with a Homebrew framework Python, n
 Consultation passed three of the five tasks solved by the matched solo draft and added none. The exploratory paired comparison had two regressions and an exact two-sided `p = 0.5`. Both two-pass arms spent 10,040 prompt tokens and had the same draft generation and final allowances. Their realized totals differed by 454 tokens because final completions stopped at different lengths. The full-function output contract and frequent length stops limit how these rates transfer to different code-generation protocols.
 
 The first execution stopped after 19 completed tasks when the host temporary volume filled. A full rerun using workspace-local temporary files reproduced those 19 receipts. A separate replay reproduced the last five, using the same grader and preserving the original arm order.
+
+## Public semantic merge validation
+
+This CPU-only check replays the 438 Euler mutant cases released with *Symbolic Execution to Detect Semantic Merge Conflicts* (SCAM 2023). The [manifest](semantic_merge_manifest.json) pins the published archive and paper. The archive has no identified standalone dataset license. Only derived counts and behavior witnesses are emitted. [Public source artifact](https://github.com/ward/semantic-merge-conflicts-scam2023/tree/3b002f0f5d9571de779c44ca4a088808a224cf25)
+
+```sh
+mkdir -p results/semantic-merge-inputs
+curl -fL https://raw.githubusercontent.com/ward/semantic-merge-conflicts-scam2023/3b002f0f5d9571de779c44ca4a088808a224cf25/merge-validation-paper-data.tar.gz \
+  -o results/semantic-merge-inputs/scam2023.tar.gz
+python3 -m cognitive_baseline.semantic_merge \
+  --archive results/semantic-merge-inputs/scam2023.tar.gz \
+  --output-dir results/semantic-merge-validation
+```
+
+The evaluator runs Git three-way merge in scratch files and compares its output bytes with each published candidate. It extracts only the known arithmetic method and compiles unique versions with annotation processing disabled. The run used OpenJDK 26.0.1 targeting Java 17. It evaluates the base, both parents and merged method on all 1,891 integer pairs with `−12 ≤ start ≤ max ≤ 48`. The oracle compares returned values or arithmetic exceptions at each input. If a parent changes the base's behavior, the merged method must preserve that change. Agreement between the parents must also survive the merge. Competing parent changes are recorded separately, since both required outcomes cannot be satisfied for the same input.
+
+| Outcome | Cases |
+| --- | ---: |
+| Published candidates reproduced byte for byte by Git | 438 |
+| Skipped behavioral evaluation because a parent could not compile | 60 |
+| Compilable cases with a behavioral conflict witness | 229 |
+| Compilable cases with no witness in the tested domain | 149 |
+| Behavioral conflicts detected by the eight-input smoke test | 197 of 229 |
+
+Of the 229 witnessed conflicts, 175 had at least one violating input where the parent changes did not demand incompatible outcomes. The eight-input smoke test missed 32 cases. This is a finite-domain dynamic implementation of the paper's preservation rule. All fixtures derive from one arithmetic template, so these counts cannot estimate real-world conflict prevalence or prove semantic equivalence outside the tested domain.
