@@ -71,3 +71,35 @@ The public confirmation fixtures have separate authored families from developmen
 - The earlier AutoLab branch independently recomputed candidate checkpoint scores and defined paired seeds, a fixed evaluator and explicit eligibility checks. The portfolio carries over those evidence conventions using local synthetic inputs and separately scored outputs. [Checkpoint evaluator and paired-seed source](https://github.com/gmackie/autoresearch/commit/f0bc704be3ae92368d26224d3f0d6a4d1118b1e5)
 - AutoLab preserved an interrupted paired baseline after contention invalidated the comparison. Two verified seeds yielded no completed baseline, champion, candidate or learning label. This portfolio retains unsuccessful cases and separates fixture observations from promotion eligibility. [Interrupted baseline record](https://github.com/gmackie/autoresearch/blob/304d760eb94c05b293f92be7eccf263b223759a5/docs/validation/2026-09-24-paired-interruption.json)
 - Earlier compatibility work verified the Gentrellis runner protocol at a pinned source revision. Live dispatch still requires a recovered and pinned core, exact candidate and evaluator binding, a durable idempotency and cost-settlement boundary, and independent qualification. The portfolio runs locally and the history format is an Autoresearch artifact. [AutoLab recovery and compatibility findings](https://github.com/gmackie/autoresearch/blob/a5659f7f273fa3d24067c8f6dded3453b87bdc72/docs/autolab-recovery.md)
+
+## Public-data validation
+
+The external run uses independently authored test cases, evidence annotations and benchmark telemetry. It compares CPU methods on each source's observable targets. It does not fit the v1 synthetic model to benchmark test labels. The only fitted estimators in this run use other benchmark families' telemetry.
+
+Use Python 3.12 and Git. Install the pinned CPU Parquet reader in an isolated environment, then fetch and score the sources.
+
+```sh
+python3.12 -m venv results/external-venv
+results/external-venv/bin/python -m pip install --only-binary=:all: pyarrow==20.0.0
+results/external-venv/bin/python -m cognitive_baseline.external \
+  --fetch --data-dir results/external-data --output-dir results/external-validation
+```
+
+Repeat with a new output directory and omit `--fetch` for an offline run. The [public-input manifest](external_manifest.json) pins 15 files totaling 299 MB, including publisher checksums or frozen archive hashes, source revisions, licenses and split choices. SciFact publishes its release at a mutable URL, so the manifest rejects any archive bytes that differ. Keep the original public inputs in the data cache to replay that release if the publisher changes it.
+
+The command writes `manifest.json`, `observations.json` and `report.json` deterministically. `fleet-profile.json` holds separate host timings. The observations include case identifiers, predictions and numeric results. Abstracts, claims, tool prompts, source snippets, trace messages and tool outputs stay out of exported evidence. No tool is invoked and no provider is contacted during scoring.
+
+| Check | Result | Scope |
+| --- | --- | --- |
+| Delegation via SciFact | Both routes retrieved labeled evidence for 131/188 claims. Indexed lookup used 25,689 counted units per accepted claim, versus 91,751 for direct scan, including 633,514 one-time index-construction units. | Identical weighted ranking over 5,183 abstracts. Units count logical term probes or posting visits. Shared document normalization is outside the comparison. The retrieval subtask uses one writer and measures neither live agents nor billing. |
+| Context via SciFact | Evidence-document recall at 2 rose from 55.0% to 63.2%. | Official labeled development claims. The 112 claims without positive evidence were outside the recall denominator. No relevance labels were used to fit either ranker. |
+| Compression via SciFact | Claim-ranked extraction at 60 words raised evidence-sentence recall from 11.2% to 41.3% and complete evidence sets from 32 to 119 across 209 claim–document pairs. | Uses the annotated document as input. This measures excerpt selection conditional on retrieving the document. |
+| Textual merge via Java Merge Conflicts | Git reproduced 379/402 published conflicts on the supplied fragments. The conservative overlap rule flagged 343/402. | Published test split across 30 held-out repositories. All cases are published positives. These counts measure sensitivity on fragments; the full merge context and non-conflict controls are absent. |
+| Reconciliation via Java Merge Conflicts | The conservative merger abstained on 343/402 and matched the developer answer on 36/59 emitted results. Side A matched 22 on those same 59 cases and 120 across all 402. | Exact saved developer resolution is the label. No Java code was executed. Semantic correctness and safety remain unmeasured. |
+| Token forecasts via Exgentic v2 | MAE rose from 1.50M to 6.62M tokens when scaling from first-call size. P90 coverage fell from 87.6% to 84.7%. The prefix forecast had worse MAE in all six held-out families. | 7,982 scored traces, 2,074 excluded for missing first-call or inconsistent usage. Each fold holds out an entire benchmark family. These are retained published chat-span totals; upstream v2 collapses some failed retries, so the dataset cannot recover unrestricted or fully billed costs. |
+| Progress proxy via Exgentic v2 | The three-call repeated-volume alarm caught 1 of 2,878 unsuccessful sessions, with two false alarms. | Published session failure is a proxy. No independent stall annotation is supplied. Uses only numeric usage and timestamps in the prefix. |
+| Tool selection via BFCL v3 | Descriptions improved correct choices from 165 to 188 of 200 multiple-choice cases. Correct abstentions fell from 181 to 170 of 240 irrelevant cases. | Offline function-name selection only. Argument generation and action safety remain unmeasured. |
+| IR syntax via JSONTestSuite | Default JSON decoding accepted three invalid cases. The UTF-8 check with nonfinite constants disabled passed all 95 required-accept and 188 required-reject cases. | Tests the parser boundary. Implementation-defined cases and typed translation accuracy remain outside this result. |
+| CPU fleet reuse via SciFact | Exact-reuse caching reduced 128 parses to 16 on repeated inputs and still ran 128 on unique inputs. | Exact outputs matched. The timing receipt retains seven samples per arm and workload. It has no energy measurements or GPU comparison. |
+
+External qualification still needs matched agent strategy executions, task-level usage receipts that include failed work, stall annotations, non-conflict merge controls and independent tests of semantic resolutions. The transfer results favor the constant token estimator and require an abstention check alongside tool ranking accuracy.

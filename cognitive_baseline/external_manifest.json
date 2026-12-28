@@ -1,0 +1,142 @@
+{
+  "datasets": {
+    "bfcl_v3": {
+      "license": "Apache-2.0 per repository license",
+      "project": "https://github.com/gorilla-llm/gorilla/tree/main/berkeley-function-call-leaderboard",
+      "source_revision": "916260dfc116bf06793a1af79b4ec8195b0453b6",
+      "split": "offline multiple and irrelevance"
+    },
+    "exgentic_v2": {
+      "license": "CDLA-Permissive-2.0",
+      "project": "https://huggingface.co/datasets/Exgentic/agent-llm-traces-v2",
+      "source_revision": "a66623128fe567c67c3cc467642c671a465f8fc2",
+      "split": "published train; leave one benchmark family out locally"
+    },
+    "java_merge": {
+      "license": "Per-row Apache-2.0, MIT, BSD-2-Clause or BSD-3-Clause",
+      "project": "https://huggingface.co/datasets/ModelTrainingProject/java-merge-conflicts",
+      "source_revision": "0ff2e02db27a5f237ed9bba3a366fe7b9e04fe77",
+      "split": "official repository-held-out test"
+    },
+    "json_test_suite": {
+      "license": "MIT per repository license",
+      "project": "https://github.com/nst/JSONTestSuite",
+      "source_revision": "1ef36fa01286573e846ac449e8683f8833c5b26a",
+      "split": "required accept/reject conformance cases"
+    },
+    "scifact": {
+      "license": "Claims and evidence CC BY 4.0; abstract corpus ODC-By 1.0",
+      "project": "https://github.com/allenai/scifact",
+      "source_revision": "68b98a56d93e0f9da0d2aab4e6c3294699a0f72e",
+      "split": "official dev; official test evidence withheld"
+    }
+  },
+  "inputs": [
+    {
+      "bytes": 159961,
+      "dataset": "bfcl_v3",
+      "name": "bfcl-irrelevance.jsonl",
+      "sha256": "d5a6da2d26e4f40f535120b75c2b61a5887ce4cf1dc04078c9e33a59901733b7",
+      "url": "https://raw.githubusercontent.com/gorilla-llm/gorilla/916260dfc116bf06793a1af79b4ec8195b0453b6/berkeley-function-call-leaderboard/data/BFCL_v3_irrelevance.json"
+    },
+    {
+      "bytes": 32252,
+      "dataset": "bfcl_v3",
+      "name": "bfcl-multiple-answers.jsonl",
+      "sha256": "a17c86584546eb92899217f55751cecd95dacd2077f30366e19d3a6fa93d5fdd",
+      "url": "https://raw.githubusercontent.com/gorilla-llm/gorilla/916260dfc116bf06793a1af79b4ec8195b0453b6/berkeley-function-call-leaderboard/data/possible_answer/BFCL_v3_multiple.json"
+    },
+    {
+      "bytes": 316581,
+      "dataset": "bfcl_v3",
+      "name": "bfcl-multiple.jsonl",
+      "sha256": "8fb6b043cc80a1a0d5b5a578d5dd0593ed454d922d47034dcfdadfc4e36f7e5d",
+      "url": "https://raw.githubusercontent.com/gorilla-llm/gorilla/916260dfc116bf06793a1af79b4ec8195b0453b6/berkeley-function-call-leaderboard/data/BFCL_v3_multiple.json"
+    },
+    {
+      "bytes": 189148,
+      "dataset": "java_merge",
+      "name": "java-test.jsonl.gz",
+      "sha256": "da524b17204a38003af42cafc772d5e27f2b51c0a98d7023c7910ae9f7730e3f",
+      "url": "https://huggingface.co/datasets/ModelTrainingProject/java-merge-conflicts/resolve/0ff2e02db27a5f237ed9bba3a366fe7b9e04fe77/data/test.jsonl.gz"
+    },
+    {
+      "bytes": 63179698,
+      "dataset": "json_test_suite",
+      "name": "json-test-suite.tar.gz",
+      "sha256": "32ab2fb37cc26679dbd9164dbb7053bcef10134643d53cb0cef45de7680dcdcc",
+      "url": "https://codeload.github.com/nst/JSONTestSuite/tar.gz/1ef36fa01286573e846ac449e8683f8833c5b26a"
+    },
+    {
+      "bytes": 3115079,
+      "dataset": "scifact",
+      "name": "scifact.tar.gz",
+      "sha256": "11c621288d41ac144d29b13b0f8503b3820b7d6e8b1f6ff24dff335c196d76be",
+      "url": "https://scifact.s3-us-west-2.amazonaws.com/release/latest/data.tar.gz"
+    },
+    {
+      "bytes": 2281215,
+      "dataset": "exgentic_v2",
+      "name": "traces-0000.parquet",
+      "sha256": "f7cd079798f47b7610963c08105055b935316c6223f74d3fc03c401348590011",
+      "url": "https://huggingface.co/datasets/Exgentic/agent-llm-traces-v2/resolve/a66623128fe567c67c3cc467642c671a465f8fc2/data/train/0000.parquet"
+    },
+    {
+      "bytes": 3590399,
+      "dataset": "exgentic_v2",
+      "name": "traces-0001.parquet",
+      "sha256": "ef6fb9129aae06a155cc01f1868a707f1544fe9ae11df3c04fff3e71a964ac2c",
+      "url": "https://huggingface.co/datasets/Exgentic/agent-llm-traces-v2/resolve/a66623128fe567c67c3cc467642c671a465f8fc2/data/train/0001.parquet"
+    },
+    {
+      "bytes": 8836847,
+      "dataset": "exgentic_v2",
+      "name": "traces-0002.parquet",
+      "sha256": "d380ea81f8ac2ee05c0ace3a7ac7896272fc437e1e3b3a47d90de544b525477e",
+      "url": "https://huggingface.co/datasets/Exgentic/agent-llm-traces-v2/resolve/a66623128fe567c67c3cc467642c671a465f8fc2/data/train/0002.parquet"
+    },
+    {
+      "bytes": 27260323,
+      "dataset": "exgentic_v2",
+      "name": "traces-0003.parquet",
+      "sha256": "e7ab71e7eae7dd44197a448dbee512407a2a0ae0382b58f5f8a36633edba7d9e",
+      "url": "https://huggingface.co/datasets/Exgentic/agent-llm-traces-v2/resolve/a66623128fe567c67c3cc467642c671a465f8fc2/data/train/0003.parquet"
+    },
+    {
+      "bytes": 17664589,
+      "dataset": "exgentic_v2",
+      "name": "traces-0004.parquet",
+      "sha256": "283f16603e52d9d1c82b1a4a826f3ee7c09916bae036e950ed1bae683037fc80",
+      "url": "https://huggingface.co/datasets/Exgentic/agent-llm-traces-v2/resolve/a66623128fe567c67c3cc467642c671a465f8fc2/data/train/0004.parquet"
+    },
+    {
+      "bytes": 77126974,
+      "dataset": "exgentic_v2",
+      "name": "traces-0005.parquet",
+      "sha256": "f17f9f64139860b628cab938771f91dd141952f14eb21f88fa62df335c0f4d84",
+      "url": "https://huggingface.co/datasets/Exgentic/agent-llm-traces-v2/resolve/a66623128fe567c67c3cc467642c671a465f8fc2/data/train/0005.parquet"
+    },
+    {
+      "bytes": 29431312,
+      "dataset": "exgentic_v2",
+      "name": "traces-0006.parquet",
+      "sha256": "fd5e280a14b4b2116c1cdcb0b1cb945da66280d999f3c56f8848a74fdb6247e3",
+      "url": "https://huggingface.co/datasets/Exgentic/agent-llm-traces-v2/resolve/a66623128fe567c67c3cc467642c671a465f8fc2/data/train/0006.parquet"
+    },
+    {
+      "bytes": 54624545,
+      "dataset": "exgentic_v2",
+      "name": "traces-0007.parquet",
+      "sha256": "d22806edf2baff6ce13a63b1f6347d7b30012624222344ebe8ed82f0d84ed3d6",
+      "url": "https://huggingface.co/datasets/Exgentic/agent-llm-traces-v2/resolve/a66623128fe567c67c3cc467642c671a465f8fc2/data/train/0007.parquet"
+    },
+    {
+      "bytes": 10889103,
+      "dataset": "exgentic_v2",
+      "name": "traces-0008.parquet",
+      "sha256": "2aa8507830af585ac977820210adc4fc80abb7a0bbcb89bc23b6a780ff55d064",
+      "url": "https://huggingface.co/datasets/Exgentic/agent-llm-traces-v2/resolve/a66623128fe567c67c3cc467642c671a465f8fc2/data/train/0008.parquet"
+    }
+  ],
+  "schema": "autoresearch.cognitive.external-inputs.v1"
+}
