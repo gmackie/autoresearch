@@ -1,0 +1,18 @@
+{
+  "dataset": {
+    "bytes": 44877,
+    "license": "MIT",
+    "name": "OpenAI HumanEval test split",
+    "revision": "b9453e8f1865df0a0057a1383767caa400acfbcf",
+    "sha256": "b796127e635a67f93fb35c04f4cb03cf06f38c8072ee7cee8833d7bee06979ef",
+    "url": "https://raw.githubusercontent.com/openai/human-eval/b9453e8f1865df0a0057a1383767caa400acfbcf/data/HumanEval.jsonl.gz",
+    "verified_mirror_sha256": "2f2871a15fbc95b6c683043359f4ed8e144c5a1c4f24f25f66bc51f598dfcfb6",
+    "verified_mirror_url": "https://huggingface.co/datasets/openai/openai_humaneval/resolve/7dce6050a7d6d172f3cc5c32aa97f52fa1a2e544/openai_humaneval/test-00000-of-00001.parquet"
+  },
+  "schema": "autoresearch.cognitive.constrained-inputs.v1",
+  "selection": {
+    "count": 24,
+    "sha256": "18da9367aa2b6550430c3d479d247a3df4de0d50d93565deb173bf0e2ebbabab",
+    "sort": "SHA-256 of cognitive-delegation-humaneval-v1, newline, and exact UTF-8 task ID; take lowest 24"
+  }
+}

@@ -200,3 +200,34 @@ The experiment preserves the CPU build, model, 512-token root budget, 64 draft t
 | Tokens per accepted task | 109.5 | 467.7 | 556.7 |
 
 The two-pass arms matched prompt sizes and decoding allowances for all 40 tasks. They spent exactly the same number of tokens on 38 tasks and differed by one on each of the other two. Compared with the private draft, consultation gained four correct answers and lost eight. Its paired exact test returned `p = 0.388`, and the exploratory paired 95% interval for the accuracy difference was −27.5 to +5.0 percentage points. Direct solo had the highest observed accuracy and lowest total spend under this protocol on both public samples. Each sample comprises 40 public tasks, and model training exposure is unknown.
+
+### HumanEval coding transfer
+
+The [HumanEval manifest](delegation_humaneval.json) pins the upstream MIT-licensed archive and a Parquet mirror checked field for field. The 24 cases with the lowest salted task-ID digests use the published prompt and designated function entry point. The grader keeps reference code and unit tests outside model prompts. The benchmark sample and reference labels are public, so possible model training exposure remains unknown.
+
+```sh
+curl -fL https://raw.githubusercontent.com/openai/human-eval/b9453e8f1865df0a0057a1383767caa400acfbcf/data/HumanEval.jsonl.gz -o "$inputs/humaneval.jsonl.gz"
+mkdir -p results/humaneval-worker-tmp
+TMPDIR="$PWD/results/humaneval-worker-tmp" python3 -m cognitive_baseline.constrained_delegation \
+  --suite humaneval --grader-python "$(command -v python3.12)" \
+  --server "$src/out/bin/llama-server" \
+  --dataset "$inputs/humaneval.jsonl.gz" \
+  --model "$inputs/qwen2.5-1.5b-instruct-q4_k_m.gguf" \
+  --output-dir results/humaneval-delegation
+```
+
+This uses the same CPU model, arm rotation, prompt alignment and 64-token draft from the other constrained runs. Each arm gets a 768-token root cap and at most 160 generation tokens for the final response. The final grammar requires one completed Python code fence without embedded backticks. The scorer checks Python syntax and a conservative standard-library import policy. It then runs the public tests using the emitted function. A passing result is first-attempt correctness against those tests.
+
+The grader uses fresh macOS Seatbelt workers with a Homebrew framework Python, no network or filesystem writes, no process creation, scrubbed environment, CPU and wall-time limits, and a sampled RSS limit. It verifies these isolation boundaries and all selected canonical solutions before model inference. Keep the same verified `--grader-python` binary for reruns. Deterministic artifacts carry completion hashes and outcome categories. Generated source and test transcripts stay out of the exported evidence.
+
+| HumanEval outcome | Direct solo | Two-pass solo | Consultation |
+| --- | ---: | ---: | ---: |
+| Passed all published tests | 4/24 | 5/24 | 3/24 |
+| Final answer exhausted its decoding allowance | 19 | 9 | 16 |
+| Blocked before the final call | 0 | 1 | 1 |
+| Total model tokens | 8,150 | 13,986 | 14,440 |
+| Tokens per accepted solution | 2,037.5 | 2,797.2 | 4,813.3 |
+
+Consultation passed three of the five tasks solved by the matched solo draft and added none. The exploratory paired comparison had two regressions and an exact two-sided `p = 0.5`. Both two-pass arms spent 10,040 prompt tokens and had the same draft generation and final allowances. Their realized totals differed by 454 tokens because final completions stopped at different lengths. The full-function output contract and frequent length stops limit how these rates transfer to different code-generation protocols.
+
+The first execution stopped after 19 completed tasks when the host temporary volume filled. A full rerun using workspace-local temporary files reproduced those 19 receipts. A separate replay reproduced the last five, using the same grader and preserving the original arm order.
