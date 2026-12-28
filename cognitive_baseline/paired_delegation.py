@@ -140,11 +140,12 @@ def interval(values):
     return [round(evaluate.percentile(values, quantile), 6) for quantile in (0.025, 0.975)]
 
 
-def analyze(pairs):
+def analyze(pairs, arm_names=ARMS):
     if not pairs:
         raise ValueError("No completed pairs")
     arms = {}
-    for arm in ARMS:
+    reference, challenger = arm_names
+    for arm in arm_names:
         outcomes = [pair[arm] for pair in pairs]
         accepted = sum(outcome["accepted"] for outcome in outcomes)
         total = sum(outcome["total_tokens"] for outcome in outcomes)
@@ -156,8 +157,8 @@ def analyze(pairs):
             "generated_tokens": sum(call["generated_tokens"] for outcome in outcomes for call in outcome.get("calls", [])),
             "total_tokens": total, "tokens_per_accepted": evaluate.ratio(total, accepted),
         }
-    improved = sum(pair["consult"]["accepted"] and not pair["solo"]["accepted"] for pair in pairs)
-    regressed = sum(pair["solo"]["accepted"] and not pair["consult"]["accepted"] for pair in pairs)
+    improved = sum(pair[challenger]["accepted"] and not pair[reference]["accepted"] for pair in pairs)
+    regressed = sum(pair[reference]["accepted"] and not pair[challenger]["accepted"] for pair in pairs)
     discordant = improved + regressed
     p = min(1, 2 * sum(comb(discordant, i) for i in range(min(improved, regressed) + 1)) / 2**discordant)
     # Resample pairs so related arms cannot drift into different draws.
@@ -165,11 +166,11 @@ def analyze(pairs):
     acceptance_delta, cost_delta = [], []
     for _ in range(2000):
         draw = [pairs[int(rng.random() * len(pairs))] for _ in pairs]
-        a, b = (sum(p[arm]["accepted"] for p in draw) for arm in ARMS)
+        a, b = (sum(p[arm]["accepted"] for p in draw) for arm in arm_names)
         acceptance_delta.append((b - a) / len(draw))
         if a and b:
-            solo, consult = (sum(p[arm]["total_tokens"] for p in draw) for arm in ARMS)
-            cost_delta.append(consult / b - solo / a)
+            reference_cost, challenger_cost = (sum(p[arm]["total_tokens"] for p in draw) for arm in arm_names)
+            cost_delta.append(challenger_cost / b - reference_cost / a)
     return {
         "arms": arms, "improved": improved, "regressed": regressed, "paired_exact_p": round(p, 6),
         "exploratory_paired_bootstrap": {
@@ -200,11 +201,16 @@ class LocalRunner:
     def tokenize(self, content):
         return self.request("/tokenize", {"content": content, "add_special": False, "parse_special": True})["tokens"]
 
-    def complete(self, tokens, limit):
-        return self.request("/completion", {
+    def complete(self, tokens, limit, *, grammar=None, ignore_eos=False):
+        request = {
             "prompt": tokens, "n_predict": limit, "temperature": 0, "seed": SEED,
             "stream": False, "cache_prompt": False,
-        })
+        }
+        if grammar is not None:
+            request["grammar"] = grammar
+        if ignore_eos:
+            request["ignore_eos"] = True
+        return self.request("/completion", request)
 
 
 def runner_identity(binary, spec, env):

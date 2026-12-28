@@ -149,3 +149,29 @@ The [confirmation manifest](delegation_confirmation.json) pins Qwen2.5-1.5B-Inst
 | Tokens per accepted task | 1,978 | 5,392 |
 
 Three questions improved with consultation and three regressed. The paired exact test returned `p = 1.0`. The exploratory paired 95% interval for the acceptance difference spans −12.5 to +12.5 percentage points. The interval for the token cost difference is wide because few questions were accepted. All 40 helper calls hit their completion cap, and the root cap reduced the consultation writer's allowance on four tasks. Under these exact prompts, the extra call increased total work with equal observed acceptance. The format failures and possible pretraining exposure limit generalization. An output-constrained protocol plus a token-matched two-pass solo control and a separately sourced task family would test whether consultation adds value beyond a second inference call.
+
+### Constrained output and matched two-pass control
+
+The [constrained-input manifest](delegation_constrained.json) selects GSM8K ranks 81–120 from the same question-hash ordering. It reuses the pinned 1.5B GGUF and CPU-only llama.cpp build described above. Run the constrained experiment with a fresh output directory.
+
+```sh
+python3 -m cognitive_baseline.constrained_delegation \
+  --server "$src/out/bin/llama-server" \
+  --dataset "$inputs/gsm8k-test.jsonl" \
+  --model "$inputs/qwen2.5-1.5b-instruct-q4_k_m.gguf" \
+  --output-dir results/constrained-delegation
+```
+
+The primary comparison is a private solo draft versus one read-only consultation. Both first calls use the same model and spend exactly 64 generated tokens. The two role instructions both request arithmetic and a tentative answer. Both final calls use identical instructions, the same work-note label, and a grammar that admits only `FINAL:` followed by a canonical signed integer of up to ten digits. The independent scorer requires a complete end-of-sequence result and exact numeric equality with the published reference. The one-pass direct arm uses the same final instruction and grammar without a draft.
+
+The runner pads the shorter prompt in each two-pass stage with newline tokens immediately before the end of the user message. It charges this padding and requires equal prompt lengths, exactly matched draft generation and a common final decoding allowance up to 16 tokens within the 512-token root cap. EOS is allowed for final answers, so realized spend can still differ. The report records those discrepancies and every failure. The draft order follows the rotation of the two multi-pass arms and all final calls follow the full rotation. The two drafts run first so the runner can compute the shared final allocation before either writer starts.
+
+This is a role-prompt comparison under matched allocation. It measures no coordination tooling, recursive dispatch or distinct model capability. Newline padding and fixed-length drafts affect model inputs. The one-pass baseline answers directly under the grammar, so it has no explicit space for free-form working. Results from the earlier unconstrained sample have different tasks and decoding rules.
+
+| Arm | Accepted | Invalid final | Total tokens | Tokens per accepted |
+| --- | ---: | ---: | ---: | ---: |
+| One-pass solo | 2/40 | 0 | 4,587 | 2,294 |
+| Two-pass solo | 0/40 | 0 | 14,127 | Undefined |
+| Read-only consultation | 1/40 | 0 | 14,128 | 14,128 |
+
+The two-pass arms matched each stage's prompt size and decoding allowance on all 40 tasks. Both received 11,292 prompt tokens and generated exactly 64 draft tokens per task. Realized spend matched on 20 tasks and differed by at most two tokens on any task, with a net difference of one token over the sample. Consultation improved one task against the solo draft and regressed none. The two-sided paired exact test returned `p = 1.0`. All 120 answers had valid syntax, but only three were correct. This sample gives little evidence of an accuracy benefit from either two-pass strategy.
