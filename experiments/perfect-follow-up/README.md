@@ -8,7 +8,7 @@ Status: **S0, proposed, no operational effect.** All data is authored and synthe
 node --test --test-reporter=spec experiments/perfect-follow-up/check.mjs
 ```
 
-Needs Node 22 or later and no dependencies. CI does not run it yet.
+Needs Node 22 or later and no dependencies. CI runs it on Node 24.
 
 | File | Role |
 |---|---|
