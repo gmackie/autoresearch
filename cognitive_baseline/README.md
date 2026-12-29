@@ -3,7 +3,7 @@
 Run from the repository root with Python 3.10 or later. The Python standard library is sufficient.
 
 ```sh
-python3 -m unittest discover -s cognitive_baseline -v
+python3 -m unittest discover -s cognitive_baseline -t . -v
 python3 -m cognitive_baseline --output-dir results/cognitive-v1
 ```
 
@@ -307,3 +307,35 @@ python3 -m cognitive_baseline.grouped_merge_probe --fetch \
 | U.S. Web Design System | Textual conflict | The historical merge introduces a Sass compilation failure. The base, both parents and the subsequent fix compile the checkbox package. |
 
 The three independent cases were selected for requirements that can run locally with small dependencies. They yielded one merge-introduced build failure and zero confirmed merge-introduced runtime failures. Their outcomes do not estimate the prevalence of either kind of regression. [SAM study appendix](https://spgroup.github.io/papers/sam-semantic-merge-tool.html) · [USWDS fix](https://github.com/uswds/uswds/commit/34750603d0571392f3814cdbd43a39a24965d465) · [Experiment plan](https://0a6hj8f8a1qn.postplan.dev)
+
+### Runtime regressions from clean merges
+
+This search replays every two-sided source merge in three pinned Python histories: more-itertools, boltons and dateutil. A merge is eligible when it has two parents, one merge base distinct from both, and non-test `.py` changes on each side. When Git replays it without conflict, the replayed tree's test suite runs in a macOS Seatbelt sandbox with no network, no reads under `/Users` and no writes outside its scratch folder.
+
+A **strict regression** is a test that fails on the replay while the same test files pass against the source of the base and both parents. A **weak signal** passes in at least one parent's own suite and fails in no other revision. Import and collection errors are tracked separately as setup failures.
+
+| Repository | Eligible | Clean replay | Testable | Testable with a file changed on both sides | Strict or weak |
+| --- | --- | --- | --- | --- | --- |
+| more-itertools | 188 | 154 | 126 | 93 | 0 |
+| boltons | 62 | 55 | 48 | 13 | 0 |
+| dateutil | 80 | 74 | 65 | 27 | 0 |
+
+Testable counts combine Python 3.9 and 3.12. Each interpreter runs separately. Newer more-itertools revisions need 3.10 or later, and older dateutil and boltons code needs aliases removed after 3.9. The other clean merges had no passing or failing test under either interpreter, mostly Python 2 sources.
+
+No merge met either definition. This bounds only what the upstream tests observe. The histories hold merges that projects kept, often after CI ran, so they likely under-represent regressions that were caught before merging. Many trees also carry failures shared with their parents, and a test in that state cannot reveal a new fault. The strict rule cannot flag a new feature that has no counterpart in the base. Planted merges in `test_clean_runtime.py` check that the harness detects both tiers and a merge-only import failure.
+
+The protocol changed during development, before the final runs: pytest moved to 7.4.4, the per-test limit rose from 30 to 180 seconds, Python 3.9 was added, and a bug that filed an all-failing suite as not testable was fixed.
+
+```sh
+for repo in more-itertools/more-itertools mahmoud/boltons dateutil/dateutil; do
+  git clone --bare "https://github.com/$repo.git" "results/clean-runtime-inputs/history/${repo##*/}.git"
+done
+/usr/bin/python3 -m venv results/clean-runtime-inputs/venv39
+results/clean-runtime-inputs/venv39/bin/pip install pytest==7.4.4 pytest-timeout==2.4.0 six==1.17.0 freezegun==1.5.5 hypothesis==6.141.1
+python3 -m cognitive_baseline.clean_runtime --inputs-dir results/clean-runtime-inputs/history \
+  --python results/clean-runtime-inputs/venv39/bin/python --output-dir results/clean-runtime
+```
+
+For 3.12, build a second environment with `hypothesis==6.179.0`. Add `--resume` to continue an interrupted run. Set `CLEAN_RUNTIME_PYTHON` to one of these interpreters to run the planted merges.
+
+Some published leads did not qualify. In openapi2proto the merge commit's test file fails to compile, which is a build failure. CdrLogger's merge has the merge base as a parent. The SocialShare, tidepool and DistributedJobScheduling leads replay with textual conflicts. [Experiment plan and results](https://aeortmhykrs7.postplan.dev)
