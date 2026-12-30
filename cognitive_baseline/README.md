@@ -339,3 +339,43 @@ python3 -m cognitive_baseline.clean_runtime --inputs-dir results/clean-runtime-i
 For 3.12, build a second environment with `hypothesis==6.179.0`. Add `--resume` to continue an interrupted run. Set `CLEAN_RUNTIME_PYTHON` to one of these interpreters to run the planted merges.
 
 Some published leads did not qualify. In openapi2proto the merge commit's test file fails to compile, which is a build failure. CdrLogger's merge has the merge base as a parent. The SocialShare, tidepool and DistributedJobScheduling leads replay with textual conflicts. [Experiment plan and results](https://aeortmhykrs7.postplan.dev)
+
+### Runtime regressions from unmerged pull requests
+
+The history search only sees merges that projects kept. This search takes every fetched pull request head of the same three repositories, pinned in `clean_pulls_manifest.json`, and merges it into the newest first-parent main commit within 90 days of the head that does not already contain it. A case needs one merge base and non-test `.py` changes on both sides. Scoring and the strict and weak definitions match the history search.
+
+Pull request code is unreviewed, so the sandbox here denies by default. Each suite is stopped above 2 GB of resident memory or after 300 seconds, and a suite that stops running only after merging is reported as its own status.
+
+**Preliminary: these figures come from a single Python 3.9 pass. The 3.12 pass and both repeat runs are not finished.**
+
+| Repository | Eligible | Clean replay | With a passing or failing result | Strict | Weak |
+| --- | --- | --- | --- | --- | --- |
+| more-itertools | 359 | 239 | 111 | 0 | 1 |
+| boltons | 320 | 174 | 112 | 0 | 1 |
+| dateutil | 258 | 185 | 170 | 2 | 3 |
+
+Every flag was reviewed by hand:
+
+| Pull request | Tier | Finding |
+| --- | --- | --- |
+| dateutil 1624 (open) | strict | `parse()` raises `NameError`: the PR uses `text_type`, which main has since removed |
+| dateutil 1560 (open) | strict | `rrule.between()` raises `NameError` on `integer_types`, removed the same way |
+| dateutil 1553 (closed) | weak | Same `text_type` failure. Not strict because the PR's new test exhausts memory on revisions without its fix |
+| dateutil 1604 (open) | weak | Only the PR's own new test fails, on the removed `PY2`. The library change works |
+| boltons 532 | weak | Real, minor: PR and main each add `BarrelList.__imul__`, and main's definition silently shadows the PR's |
+| more-itertools 345 | weak | Rejected: the PR's own head already fails |
+| dateutil 896 | weak | Rejected: the PR's own head already fails |
+
+The four dateutil findings share one cause: main removed Python 2 support on October 23, 2026. The checks GitHub shows as passing on pull requests 1560, 1604 and 1624 ran before that date.
+
+Limits: these merges are constructed, not ones a maintainer attempted. Only upstream tests are observed. Many boltons cases carry failures shared with their parents, so those tests cannot reveal a new fault. The memory and time limits, the merge-only suite status and a pause under high host load were added after the first attempt stalled, and earlier checkpoints were discarded. The pause delays new cases but does not change results.
+
+```sh
+for name in more-itertools boltons dateutil; do
+  git -C "results/clean-runtime-inputs/history/$name.git" fetch origin '+refs/pull/*/head:refs/pull/*'
+done
+python3 -m cognitive_baseline.clean_pulls --inputs-dir results/clean-runtime-inputs/history \
+  --python results/clean-runtime-inputs/venv39/bin/python --output-dir results/clean-pulls
+```
+
+The environments are those of the history search. `--pin` rewrites the manifest from the fetched refs; omit it to use the committed pins. [Protocol](https://eycdbovaox6v.postplan.dev)
