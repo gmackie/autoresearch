@@ -61,9 +61,31 @@ class TargetTests(unittest.TestCase):
             head = pull_request(repo, {"a": "A = 10\n", "b": "B = 10\n", "test_memory": test},
                                 {"a": "A = 20\n"}, {"b": "B = 20\n"})
             case, _ = candidate(repo, *mainline(repo, "main"), head)
-            with mock.patch.object(clean_pulls, "RSS_KIB", 300 * 1024):
+            with mock.patch.object(clean_pulls, "MEMORY_KIB", 300 * 1024):
                 row = assess(SealedRunner(PYTHON, work), repo, case)
             self.assertEqual(row["status"], "merge_only_suite_failure")
+
+    @unittest.skipUnless(PYTHON, "set CLEAN_RUNTIME_PYTHON to run planted merges")
+    def test_a_weak_signal_needs_every_parent_suite_to_finish(self):
+        with tempfile.TemporaryDirectory() as temp:
+            repo, work = Path(temp) / "repo", Path(temp) / "work"
+            repo.mkdir()
+            work.mkdir()
+            test = "from a import A\nfrom b import B\ndef test_budget():\n    assert A + B <= 30\n"
+            head = pull_request(repo, {"a": "A = 10\n", "b": "B = 10\n", "test_budget": test},
+                                {"a": "A = 20\n"}, {"b": "B = 20\n"})
+            case, _ = candidate(repo, *mainline(repo, "main"), head)
+            runner = SealedRunner(PYTHON, work)
+            run = runner.run
+
+            def silent_right(repo, tree, tests_from=None):
+                if tree == case["right"]:
+                    return {"tests": {}, "errors": [], "status": "suite_timeout"}
+                return run(repo, tree, tests_from)
+
+            with mock.patch.object(runner, "run", silent_right):
+                row = assess(runner, repo, case)
+            self.assertEqual((row["status"], row["unfinished"]), ("incomplete", ["right"]))
 
 
 if __name__ == "__main__":

@@ -3,6 +3,7 @@
 import argparse
 from bisect import bisect_right
 from concurrent.futures import ThreadPoolExecutor
+import ctypes
 import hashlib
 import json
 import os
@@ -16,7 +17,7 @@ from time import monotonic, sleep
 from . import clean_runtime as runtime, data
 
 HORIZON_DAYS = 90
-RSS_KIB = 2 * 1024 * 1024
+MEMORY_KIB = 2 * 1024 * 1024
 SUITE_SECONDS = 300
 PINS = Path(__file__).with_name("clean_pulls_manifest.json")
 
@@ -56,7 +57,7 @@ class SealedRunner(runtime.Runner):
                     except subprocess.TimeoutExpired:
                         if monotonic() > deadline:
                             raise
-                        if group_rss(process.pid) > RSS_KIB:
+                        if group_memory(process.pid) > MEMORY_KIB:
                             stop(process.pid)
             finally:
                 stop(process.pid)
@@ -77,10 +78,18 @@ class SealedRunner(runtime.Runner):
                 raise ValueError("Sealed sandbox read a file outside its work folder")
 
 
-def group_rss(group):
-    listing = subprocess.run(["/bin/ps", "-Ao", "pgid=,rss="], capture_output=True, text=True, timeout=60)
+def footprint_kib(pid):
+    """Physical footprint, which unlike resident size still counts compressed and swapped pages."""
+    usage = (ctypes.c_uint64 * 40)()
+    if ctypes.CDLL("/usr/lib/libproc.dylib").proc_pid_rusage(pid, 2, ctypes.byref(usage)):
+        return 0  # The process exited between the listing and this call.
+    return usage[9] // 1024  # rusage_info_v2: a 16-byte uuid, then ri_phys_footprint is the eighth counter.
+
+
+def group_memory(group):
+    listing = subprocess.run(["/bin/ps", "-Ao", "pgid=,pid="], capture_output=True, text=True, timeout=60)
     rows = (line.split() for line in listing.stdout.splitlines())
-    return sum(int(rss) for pgid, rss in rows if int(pgid) == group)
+    return sum(footprint_kib(int(pid)) for pgid, pid in rows if int(pgid) == group)
 
 
 def stop(group):
@@ -138,15 +147,28 @@ def candidate(repo, commits, times, pull_head):
             "shared_source_paths": sorted(set(sides[0]) & set(sides[1]))}, None
 
 
+def finished(runner, repo, tree):
+    return runner.run(repo, tree)["status"] == "ran"
+
+
 def assess(runner, repo, case):
     tree = runtime.replay(repo, case)
     if tree and tree == runtime.text(repo, "rev-parse", case["left"] + "^{tree}"):
         return {**case, "status": "already_in_main"}
     row = runtime.assess(runner, repo, case)
     del row["published_tree"]
-    if row["status"] == "not_evaluable" and row["run_status"] != "ran":
+    if row["status"] == "weak_signal":
+        # A parent that never reported has not shown that the failing tests pass there.
+        silent = [role for role in runtime.ROLES if not finished(runner, repo, case[role])]
+        if silent:
+            row.update(status="incomplete", unfinished=silent)
+    elif row["status"] == "not_evaluable" and row["run_status"] != "ran":
+        # Host load can push a healthy suite past its limit, so the merged suite gets a second try.
+        del runner.cache[(str(repo), row["replay_tree"], None)]
+        if finished(runner, repo, row["replay_tree"]):
+            return assess(runner, repo, case)
         # A suite that hangs or dies only after merging is a finding, not missing coverage.
-        if all(runner.run(repo, case[role])["status"] == "ran" for role in runtime.ROLES):
+        if all(finished(runner, repo, case[role]) for role in runtime.ROLES):
             row["status"] = "merge_only_suite_failure"
     return row
 

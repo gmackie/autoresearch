@@ -344,7 +344,7 @@ Some published leads did not qualify. In openapi2proto the merge commit's test f
 
 The history search only sees merges that projects kept. This search takes every fetched pull request head of the same three repositories, pinned in `clean_pulls_manifest.json`, and merges it into the newest first-parent main commit within 90 days of the head that does not already contain it. A case needs one merge base and non-test `.py` changes on both sides. Scoring and the strict and weak definitions match the history search.
 
-Pull request code is unreviewed, so the sandbox here denies by default. Each suite is stopped above 2 GB of resident memory or after 300 seconds, and a suite that stops running only after merging is reported as its own status.
+Pull request code is unreviewed, so the sandbox here denies by default. Each suite is stopped above 2 GB of memory or after 300 seconds, and a suite that stops running only after merging is reported as its own status.
 
 Python 3.9 and 3.12 each ran twice. Flags in this table appeared in all four runs.
 
@@ -380,7 +380,9 @@ The four dateutil findings share one cause: main removed Python 2 support on Oct
 
 Limits: these merges are constructed, not ones a maintainer attempted. Only upstream tests are observed. Many boltons cases carry failures shared with their parents, so those tests cannot reveal a new fault. The 3.12 environment lacks `attrs`, so two current dateutil test files do not import there; the 3.9 runs cover them.
 
-Host load can change results. A suite that hits the time limit reports no tests, and the weak rule then reads a silent parent as not failing, which produced the more-itertools 1006 signal. Treat a weak signal as a lead until it is rerun by hand. The next version of the harness should require every parent suite to report before scoring a case.
+Host load can change results. A suite that hits the time limit reports no tests, and the weak rule then reads a silent parent as not failing, which produced the more-itertools 1006 signal. Treat a weak signal as a lead until it is rerun by hand. The harness was changed after these runs: a weak signal now needs every parent suite to finish (otherwise the case is `incomplete`), and a silent merged suite gets a second try. The runs above were not repeated; rerunning their flagged cases kept every strict and weak result above and no longer flagged more-itertools 1006.
+
+The memory limit in the reported runs measured resident size, which drops when macOS compresses or swaps pages. A test process holding 606 MiB read 6 MiB on a loaded host, so the limit could fail to stop a runaway suite. It now sums physical footprint.
 
 The memory and time limits, the merge-only suite status and a pause under high host load were added after the first attempt stalled, and earlier checkpoints were discarded. The reported runs raised the pause threshold from a load of twice the core count to 150 with a local wrapper.
 
@@ -393,3 +395,23 @@ python3 -m cognitive_baseline.clean_pulls --inputs-dir results/clean-runtime-inp
 ```
 
 The environments are those of the history search. `--pin` rewrites the manifest from the fetched refs; omit it to use the committed pins. [Protocol](https://eycdbovaox6v.postplan.dev)
+
+### Screening merges for undefined names
+
+Most findings above are names that one side removed or never imported. `name_screen.py` looks for that without running any code: for each clean merge it parses every `.py` file changed on both sides and reports global names that the merged file reads but never binds, and that neither side's version left unbound. Files with star imports or syntax the interpreter cannot parse are listed as unchecked. It does not follow imports between files, so a name removed from another module is missed.
+
+| Repositories | Clean merges screened | Flagged | What the flags were |
+| --- | --- | --- | --- |
+| more-itertools, boltons, dateutil | 598 | 4 | dateutil 1553, 1560, 1604 and 1624: every missing-name failure found by running tests |
+| attrs | 195 | 1 | pull request 1631, confirmed by running it |
+
+The first row is not evidence of accuracy, because the rule was written after those failures were known. attrs was screened with the rule unchanged. Only its flag was executed, so this says nothing about breaks the screen misses there; 35 of the 598 merges in the first row had an unchecked file.
+
+attrs 1631 (open) removes the import of `PY_3_11_PLUS` along with what was then its only use in `_make.py`, while main added another use. Git merges the two cleanly and defining any `attr.define` class then raises `NameError`. It is a strict regression on Python 3.9 and 3.12, and still reproduced against main as of December 29, 2026 (`23fde01`).
+
+```sh
+python3 -m cognitive_baseline.name_screen --inputs-dir results/clean-runtime-inputs/history \
+  --output results/name-screen.json
+```
+
+For another repository, pass `--manifest` and `--pins` files shaped like the committed ones.
