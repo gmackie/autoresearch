@@ -368,7 +368,7 @@ Every flag was reviewed by hand:
 
 The four dateutil findings share one cause: main removed Python 2 support on October 23, 2026. The checks GitHub shows as passing on pull requests 1560, 1604 and 1624 ran before that date.
 
-Limits: these merges are constructed, not ones a maintainer attempted. Only upstream tests are observed. Many boltons cases carry failures shared with their parents, so those tests cannot reveal a new fault. The memory and time limits, the merge-only suite status and a pause under high host load were added after the first attempt stalled, and earlier checkpoints were discarded. The pause delays new cases but does not change results.
+Limits: these merges are constructed, not ones a maintainer attempted. Only upstream tests are observed. Many boltons cases carry failures shared with their parents, so those tests cannot reveal a new fault. The memory and time limits, the merge-only suite status and a pause under high host load were added after the first attempt stalled, and earlier checkpoints were discarded. Host load can change results: a suite that hits the time limit reports no tests, and the weak rule then reads a silent parent as not failing. At least one weak signal arose this way on Python 3.12, so treat a weak signal as a lead until it is rerun by hand.
 
 ```sh
 for name in more-itertools boltons dateutil; do
