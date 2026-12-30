@@ -346,13 +346,23 @@ The history search only sees merges that projects kept. This search takes every 
 
 Pull request code is unreviewed, so the sandbox here denies by default. Each suite is stopped above 2 GB of resident memory or after 300 seconds, and a suite that stops running only after merging is reported as its own status.
 
-**Preliminary: these figures come from a single Python 3.9 pass. The 3.12 pass and both repeat runs are not finished.**
+Python 3.9 and 3.12 each ran twice. Flags in this table appeared in all four runs.
 
 | Repository | Eligible | Clean replay | With a passing or failing result | Strict | Weak |
 | --- | --- | --- | --- | --- | --- |
-| more-itertools | 359 | 239 | 111 | 0 | 1 |
+| more-itertools | 359 | 239 | 187 | 0 | 1 |
 | boltons | 320 | 174 | 112 | 0 | 1 |
 | dateutil | 258 | 185 | 170 | 2 | 3 |
+
+The two 3.9 runs differ in 2 of 2,531 rows and the two 3.12 runs in 3, so the output is not byte-identical as the history search is. None of those differences survived review:
+
+| Pull request | Seen in one run | Rerun by hand |
+| --- | --- | --- |
+| more-itertools 1006 | 6 weak signals (3.12) | The PR's own head fails the same six tests |
+| dateutil 1613 | 1 weak signal (3.12) | A property-based test that did not fail again |
+| dateutil 1654 | suite fails only after merging (3.9) | The merged suite runs and matches its parents |
+| more-itertools 1347 | suite fails only after merging (3.9) | All four revisions fail to import their tests |
+| dateutil 225 | suite fails only after merging (3.12) | The PR's own head exceeds the time limit |
 
 Every flag was reviewed by hand:
 
@@ -368,7 +378,11 @@ Every flag was reviewed by hand:
 
 The four dateutil findings share one cause: main removed Python 2 support on October 23, 2026. The checks GitHub shows as passing on pull requests 1560, 1604 and 1624 ran before that date.
 
-Limits: these merges are constructed, not ones a maintainer attempted. Only upstream tests are observed. Many boltons cases carry failures shared with their parents, so those tests cannot reveal a new fault. The memory and time limits, the merge-only suite status and a pause under high host load were added after the first attempt stalled, and earlier checkpoints were discarded. Host load can change results: a suite that hits the time limit reports no tests, and the weak rule then reads a silent parent as not failing. At least one weak signal arose this way on Python 3.12, so treat a weak signal as a lead until it is rerun by hand.
+Limits: these merges are constructed, not ones a maintainer attempted. Only upstream tests are observed. Many boltons cases carry failures shared with their parents, so those tests cannot reveal a new fault. The 3.12 environment lacks `attrs`, so two current dateutil test files do not import there; the 3.9 runs cover them.
+
+Host load can change results. A suite that hits the time limit reports no tests, and the weak rule then reads a silent parent as not failing, which produced the more-itertools 1006 signal. Treat a weak signal as a lead until it is rerun by hand. The next version of the harness should require every parent suite to report before scoring a case.
+
+The memory and time limits, the merge-only suite status and a pause under high host load were added after the first attempt stalled, and earlier checkpoints were discarded. The reported runs raised the pause threshold from a load of twice the core count to 150 with a local wrapper.
 
 ```sh
 for name in more-itertools boltons dateutil; do
