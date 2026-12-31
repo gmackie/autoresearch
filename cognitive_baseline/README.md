@@ -435,7 +435,9 @@ In isolated copies, restoring the import in 1631 and removing the second constru
 
 #### Reproduction
 
-The first attempt picked up a performance benchmark that sleeps 1,000 times for 0.1 seconds per suite. The [attrs pytest configuration](https://github.com/python-attrs/attrs/blob/ccf846f335f666b29c09c98b38b302221849d4c1/pyproject.toml#L175) selects `tests/`. Across the 397 distinct base, main, pull and replay trees, the only test files outside that directory were `bench/test_benchmarks.py` and `benchmarks/test_benchmarks.py`. The attrs manifest sets `exclude_benchmarks` to omit those directories on every revision, including when transplanting tests. Both passes started fresh with this setting. All 352 earlier checkpoints agreed with the first pass on status. Only passing test counts changed.
+The first attempt picked up a performance benchmark that sleeps 1,000 times for 0.1 seconds per suite. The [attrs pytest configuration](https://github.com/python-attrs/attrs/blob/ccf846f335f666b29c09c98b38b302221849d4c1/pyproject.toml#L175) selects `tests/`. The 271 input commits and 126 replays produced 392 distinct Git trees because five pairs of commits had identical contents. Across those trees, the only test files outside `tests/` were `bench/test_benchmarks.py` and `benchmarks/test_benchmarks.py`.
+
+The attrs manifest sets `exclude_benchmarks` to omit those directories on every revision, including when transplanting tests. Both passes started fresh with this setting. All 352 earlier checkpoints agreed with the first pass on status. Only passing test counts changed.
 
 Two independent Python 3.12.13 runs produced byte-identical reports and observations across all 888 rows. A fresh clone also reproduced the original screen byte for byte. The [experiment record](https://eycdbovaox6v.postplan.dev) includes the earlier repositories.
 
