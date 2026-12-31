@@ -394,7 +394,7 @@ python3 -m cognitive_baseline.clean_pulls --inputs-dir results/clean-runtime-inp
   --python results/clean-runtime-inputs/venv39/bin/python --output-dir results/clean-pulls
 ```
 
-The environments are those of the history search. `--pin` rewrites the manifest from the fetched refs; omit it to use the committed pins. [Protocol](https://eycdbovaox6v.postplan.dev)
+The environments are those of the history search. `--pin` rewrites the pull head pins from the fetched refs. Omit it to use the committed pins. A custom `--manifest` requires an explicit `--pins` path. [Protocol](https://eycdbovaox6v.postplan.dev)
 
 ### Screening merges for undefined names
 
@@ -405,9 +405,9 @@ Most findings above are names that one side removed or never imported. `name_scr
 | more-itertools, boltons, dateutil | 598 | 4 | dateutil 1553, 1560, 1604 and 1624: every missing-name failure found by running tests |
 | attrs | 195 | 1 | pull request 1631, confirmed by running it |
 
-The first row is not evidence of accuracy, because the rule was written after those failures were known. attrs was screened with the rule unchanged. Only its flag was executed, so this says nothing about breaks the screen misses there; 35 of the 598 merges in the first row had an unchecked file.
+The rule was written after the four dateutil failures were known. The first row measures how it fits those examples. It also includes 35 merges with at least one unchecked file. The rule stayed fixed for the attrs holdout, where no file was marked unchecked.
 
-attrs 1631 (open) removes the import of `PY_3_11_PLUS` along with what was then its only use in `_make.py`, while main added another use. Git merges the two cleanly and defining any `attr.define` class then raises `NameError`. It is a strict regression on Python 3.9 and 3.12, and still reproduced against main as of December 29, 2026 (`23fde01`).
+The initial spot check of attrs 1631 reproduced the strict regression on Python 3.9 and 3.12. The full holdout below uses Python 3.12 only.
 
 ```sh
 python3 -m cognitive_baseline.name_screen --inputs-dir results/clean-runtime-inputs/history \
@@ -415,3 +415,57 @@ python3 -m cognitive_baseline.name_screen --inputs-dir results/clean-runtime-inp
 ```
 
 For another repository, pass `--manifest` and `--pins` files shaped like the committed ones.
+
+### Checking the name screen on attrs
+
+**The screen caught one of the two strict regressions.** It missed a shadowed method and a third, weaker case where a fast path bypassed a fix on main. Neither creates an undefined global. Keep running the upstream tests even when the screen finds nothing.
+
+The [attrs manifest](attrs_runtime_manifest.json) fixes main at `ccf846f3`. Both the screen and the test search use the same [888 pull request pins](attrs_pulls_manifest.json) and 90-day target rule. Of 450 eligible cases, 255 had textual conflicts and 195 merged cleanly. Of those 195, 69 yielded the exact tree already on main. The other 126 changed the tree and went to the test runner.
+
+| Pull request | Screen | Runtime evidence | Review |
+| --- | --- | --- | --- |
+| [1631](https://github.com/python-attrs/attrs/pull/1631) (open) | Flagged | 76 strict failures | The PR removed the last use and import of `PY_3_11_PLUS` on its branch. [Main added a use](https://github.com/python-attrs/attrs/commit/bc28ba9b990378ae74de9243aba5adcad562f9f7). Defining a class with `@attr.define` now raises `NameError` on the replay. |
+| [1514](https://github.com/python-attrs/attrs/pull/1514) (closed) | Missed | 197 strict failures | Both sides added `FrozenError.__init__`. The second definition shadows the first and reads `self.msg` before it exists. Assigning or deleting a frozen field raises plain `AttributeError` instead of `FrozenInstanceError`. |
+| [1660](https://github.com/python-attrs/attrs/pull/1660) (open) | Missed | 1 weak signal, confirmed | The default `attr.asdict()` fast path leaves `weakref.proxy` values in fields, lists and dictionaries. [Main added proxy conversion](https://github.com/python-attrs/attrs/pull/1678) after the branch point. The base and PR head also leave proxies in place, so this loses a fix from main and falls outside the strict definition. |
+| [1357](https://github.com/python-attrs/attrs/pull/1357) | No flag | 4 weak signals, rejected | [Main renamed a test](https://github.com/python-attrs/attrs/commit/1921da6eac6231b7bc058b076c0648b2d1b5c042). The PR head fails all four cases under the old name with the same `list.update` error as the replay. |
+
+In isolated copies, restoring the import in 1631 and removing the second constructor in 1514 made every strict failure pass. Only packaging tests still failed. In 1660, using `v.__class__` and `val.__class__` for the two fast-path attrs checks made `TestAsDict.test_weakref_proxy` pass. The filtered path and `attrs.asdict()` already handled these proxies. Both open findings also reproduced against the newer main at `23fde017` on December 31, 2026. These diagnostic runs stay separate from the scores.
+
+**Coverage.** The merged suites returned at least one passing or failing test for 124 of 126 changed trees. Of those, 29 also reported collection or setup errors, including a merge-only error in `tests.test_next_gen` on 1631. In 1498 and 1499, importing `attr` raised the same `_OptionalValidator` constructor error on the PR head and the replay, leaving no test results. Partial suites, existing failures, and untested behavior limit the comparison. The three reviewed findings come from a single repository.
+
+#### Reproduction
+
+The first attempt picked up a performance benchmark that sleeps 1,000 times for 0.1 seconds per suite. The [attrs pytest configuration](https://github.com/python-attrs/attrs/blob/ccf846f335f666b29c09c98b38b302221849d4c1/pyproject.toml#L175) selects `tests/`. The 271 input commits and 126 replays produced 392 distinct Git trees because five pairs of commits had identical contents. Across those trees, the only test files outside `tests/` were `bench/test_benchmarks.py` and `benchmarks/test_benchmarks.py`.
+
+The attrs manifest sets `exclude_benchmarks` to omit those directories on every revision, including when transplanting tests. Both passes started fresh with this setting. All 352 earlier checkpoints agreed with the first pass on status. Only passing test counts changed.
+
+Two independent Python 3.12.13 runs produced byte-identical reports and observations across all 888 rows. A fresh clone also reproduced the original screen byte for byte. The [experiment record](https://eycdbovaox6v.postplan.dev) includes the earlier repositories.
+
+| Artifact | SHA-256 |
+| --- | --- |
+| Screen | `5684af47f038394a7d39ceac0f9b0a53fe0143c1faead8d7c3e34b7d6c539566` |
+| Observations, either pass | `3e3f387ff398ec4337a6b286adcb17ebebadceecd91b8c194c8d3ec568727b6d` |
+| Report, either pass | `0521c912f487d6f719ac78753a189cd3d38c49d6b5b17d4eef05c00dafd5746e` |
+
+Run on macOS with Git supporting `merge-tree --write-tree --merge-base` (tested with Git 2.56.1) and Python 3.12. Use a fresh input directory and keep the two outputs separate. The sandbox checks run before any upstream suite. Repeating an interrupted command reuses its completed rows.
+
+```sh
+inputs=results/attrs-inputs
+manifest=cognitive_baseline/attrs_runtime_manifest.json
+pins=cognitive_baseline/attrs_pulls_manifest.json
+git clone --bare https://github.com/python-attrs/attrs.git "$inputs/attrs.git"
+git -C "$inputs/attrs.git" fetch origin '+refs/pull/*/head:refs/pull/*'
+python3.12 -m venv "$inputs/venv"
+"$inputs/venv/bin/python" -m pip install pytest==7.4.4 pytest-timeout==2.4.0 \
+  six==1.17.0 freezegun==1.5.5 hypothesis==6.179.0
+python3.12 -m cognitive_baseline.name_screen --inputs-dir "$inputs" \
+  --manifest "$manifest" --pins "$pins" --output results/attrs-screen.json
+for pass in a b; do
+  nice -n 15 python3.12 -m cognitive_baseline.clean_pulls --inputs-dir "$inputs" \
+    --manifest "$manifest" --pins "$pins" --python "$inputs/venv/bin/python" \
+    --output-dir "results/attrs-holdout-$pass"
+done
+cmp results/attrs-holdout-a/observations.json results/attrs-holdout-b/observations.json
+cmp results/attrs-holdout-a/report.json results/attrs-holdout-b/report.json
+shasum -a 256 results/attrs-screen.json results/attrs-holdout-a/observations.json results/attrs-holdout-a/report.json
+```
