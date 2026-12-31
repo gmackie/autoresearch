@@ -1,0 +1,205 @@
+{
+  "schema": "autoresearch.cognitive.public-merge-inputs.v1",
+  "cases": [
+    {
+      "id": "jsoup",
+      "repository": "https://github.com/jhy/jsoup",
+      "revisions": {
+        "base": {
+          "commit": "f9f37e19876202a1db257a9e59452b0f10035fbf",
+          "tree": "c04ed400b85343867556466a327103b8ebe3c801"
+        },
+        "left": {
+          "commit": "38e20f43502027b897135e94e9119ae9341254ac",
+          "tree": "1ec5e406f92ed35ab337fded559204188d0a27d5"
+        },
+        "right": {
+          "commit": "e064bc4842d1412a0421435332f55908fddcc866",
+          "tree": "6613ae82da25916c11acc3abefb9e89f49f5a5b7"
+        },
+        "published": {
+          "commit": "a44e18aa3c1fcd25a68a5965f9490d8f7d026509",
+          "tree": "5f22c5e6e2254a010f752b7a1887dee5c63e824b"
+        }
+      }
+    },
+    {
+      "id": "editorconfig-netbeans",
+      "repository": "https://github.com/welovecoding/editorconfig-netbeans",
+      "revisions": {
+        "base": {
+          "commit": "136fc2475c67697ae75f49cbbba2f6ef34f27e9b",
+          "tree": "a49e8401f8ef817bb70dedca901ed4ee3971734f"
+        },
+        "left": {
+          "commit": "bb4373407623c7eb30e17dafbe2bde08b8bffae0",
+          "tree": "87444d39d64e1835fe6d9a439ee224957e262ad3"
+        },
+        "right": {
+          "commit": "7ee0fddc74addaec1e6f0d893639f6463fee778e",
+          "tree": "688172740c941b2e3c93f9fb1e66fcf5acd2b69f"
+        },
+        "published": {
+          "commit": "99578c4f5dc0112dcdd4a14a5d7f168ddaa4d4d5",
+          "tree": "be9c43e2eaf3fc6102ca54bf0ac3ba9f779831df"
+        },
+        "fix": {
+          "commit": "37448a94502bf90ed838d5a814cabfd44189c295",
+          "tree": "86ac632f1a4e3636837deda35ae745534dbbbf1d"
+        }
+      }
+    }
+  ],
+  "inputs": [
+    {
+      "name": "org-netbeans-api-annotations-common.jar",
+      "url": "https://repo.maven.apache.org/maven2/org/netbeans/api/org-netbeans-api-annotations-common/RELEASE90/org-netbeans-api-annotations-common-RELEASE90.jar",
+      "bytes": 30050,
+      "sha256": "a968068bd08db3f2e17cf0b9b4a795a70d414aa7e9983b3ce1c81cb84cb56052"
+    },
+    {
+      "name": "org-netbeans-modules-editor-indent.jar",
+      "url": "https://repo.maven.apache.org/maven2/org/netbeans/api/org-netbeans-modules-editor-indent/RELEASE90/org-netbeans-modules-editor-indent-RELEASE90.jar",
+      "bytes": 98141,
+      "sha256": "5da2ff8b9060e98d33e085a68feacd32b6c0a61f636ef57ca8e044c616f69797"
+    },
+    {
+      "name": "org-netbeans-modules-editor-lib.jar",
+      "url": "https://repo.maven.apache.org/maven2/org/netbeans/api/org-netbeans-modules-editor-lib/RELEASE90/org-netbeans-modules-editor-lib-RELEASE90.jar",
+      "bytes": 2115611,
+      "sha256": "6f91d470282fdca6bcb51f6da94e3dbf36a5bbccdb9c09e1b0c30304f46d09c0"
+    },
+    {
+      "name": "org-netbeans-modules-editor-lib2.jar",
+      "url": "https://repo.maven.apache.org/maven2/org/netbeans/api/org-netbeans-modules-editor-lib2/RELEASE90/org-netbeans-modules-editor-lib2-RELEASE90.jar",
+      "bytes": 1465167,
+      "sha256": "4378f518d892f5a6c980d4754bfb5cfc0ebc2327b26d922eab8e1e4bfe8f6b96"
+    },
+    {
+      "name": "org-netbeans-modules-editor-mimelookup.jar",
+      "url": "https://repo.maven.apache.org/maven2/org/netbeans/api/org-netbeans-modules-editor-mimelookup/RELEASE90/org-netbeans-modules-editor-mimelookup-RELEASE90.jar",
+      "bytes": 68417,
+      "sha256": "ddaf8f393aa8ad3d2eb07f5ff6c5157f9e3d43fcc5c8b3382a2cf26ac6ebb5ff"
+    },
+    {
+      "name": "org-netbeans-modules-editor-settings.jar",
+      "url": "https://repo.maven.apache.org/maven2/org/netbeans/api/org-netbeans-modules-editor-settings/RELEASE90/org-netbeans-modules-editor-settings-RELEASE90.jar",
+      "bytes": 104080,
+      "sha256": "d8293c1e99e5ff57b4d50fb192a8e0819660fe2875d742fd82bea78d87009ad7"
+    },
+    {
+      "name": "org-netbeans-modules-masterfs.jar",
+      "url": "https://repo.maven.apache.org/maven2/org/netbeans/modules/org-netbeans-modules-masterfs/RELEASE90/org-netbeans-modules-masterfs-RELEASE90.jar",
+      "bytes": 506860,
+      "sha256": "5c39712056b3bb4553350fc80dab052c009c6f24091c3e2abf7d82b3d42d92e2"
+    },
+    {
+      "name": "org-netbeans-modules-options-api.jar",
+      "url": "https://repo.maven.apache.org/maven2/org/netbeans/api/org-netbeans-modules-options-api/RELEASE90/org-netbeans-modules-options-api-RELEASE90.jar",
+      "bytes": 541077,
+      "sha256": "ec8e59c974bc164c28d543bb9be6800f72827dbf2e5091b346bf5df3353eb419"
+    },
+    {
+      "name": "org-netbeans-modules-parsing-api.jar",
+      "url": "https://repo.maven.apache.org/maven2/org/netbeans/api/org-netbeans-modules-parsing-api/RELEASE90/org-netbeans-modules-parsing-api-RELEASE90.jar",
+      "bytes": 349432,
+      "sha256": "6ab8cfda57685c0c0ffb8de9e02571f87b0f9aa2342ce981b88b5bd839d6e86e"
+    },
+    {
+      "name": "org-netbeans-modules-projectapi.jar",
+      "url": "https://repo.maven.apache.org/maven2/org/netbeans/api/org-netbeans-modules-projectapi/RELEASE90/org-netbeans-modules-projectapi-RELEASE90.jar",
+      "bytes": 285296,
+      "sha256": "9af74fde469c35109510fafe70cc955c531a8f72eacc0a5becde04f5b3ccdeee"
+    },
+    {
+      "name": "org-netbeans-modules-projectuiapi-base.jar",
+      "url": "https://repo.maven.apache.org/maven2/org/netbeans/api/org-netbeans-modules-projectuiapi-base/RELEASE90/org-netbeans-modules-projectuiapi-base-RELEASE90.jar",
+      "bytes": 141696,
+      "sha256": "acd5abfd10d4a7ae12424bc7936f37d58aa1017b121ce2d59ead13ffcf6b22bb"
+    },
+    {
+      "name": "org-netbeans-modules-projectuiapi.jar",
+      "url": "https://repo.maven.apache.org/maven2/org/netbeans/api/org-netbeans-modules-projectuiapi/RELEASE90/org-netbeans-modules-projectuiapi-RELEASE90.jar",
+      "bytes": 326372,
+      "sha256": "2ff6daf902fee6082898f26765c5b7d87467fa961e5b3b05f1db215893820f41"
+    },
+    {
+      "name": "org-netbeans-modules-queries.jar",
+      "url": "https://repo.maven.apache.org/maven2/org/netbeans/api/org-netbeans-modules-queries/RELEASE90/org-netbeans-modules-queries-RELEASE90.jar",
+      "bytes": 71413,
+      "sha256": "33fba25ded135dc07b0bb12369ada69061805b88303d41d4bc089bf5bf57343f"
+    },
+    {
+      "name": "org-openide-awt.jar",
+      "url": "https://repo.maven.apache.org/maven2/org/netbeans/api/org-openide-awt/RELEASE90/org-openide-awt-RELEASE90.jar",
+      "bytes": 724476,
+      "sha256": "09f16afeb74db72f563de1865c7291d746ba2ce507dfb6508d04261eaad3078c"
+    },
+    {
+      "name": "org-openide-dialogs.jar",
+      "url": "https://repo.maven.apache.org/maven2/org/netbeans/api/org-openide-dialogs/RELEASE90/org-openide-dialogs-RELEASE90.jar",
+      "bytes": 232470,
+      "sha256": "9d53538e687baf1c5e88002fba6cc0a9a5294bff8c990b8efc032b37844b6a9f"
+    },
+    {
+      "name": "org-openide-filesystems.jar",
+      "url": "https://repo.maven.apache.org/maven2/org/netbeans/api/org-openide-filesystems/RELEASE90/org-openide-filesystems-RELEASE90.jar",
+      "bytes": 936950,
+      "sha256": "eea3e3d1ceb108468fe103c52a6ba488f133a6b2420af3a1b6776b175d4be837"
+    },
+    {
+      "name": "org-openide-io.jar",
+      "url": "https://repo.maven.apache.org/maven2/org/netbeans/api/org-openide-io/RELEASE90/org-openide-io-RELEASE90.jar",
+      "bytes": 112508,
+      "sha256": "7c8cb4ceb93777ca8076db53e1bf4a7f93a7d6365fc47052cc0febde76ea76a0"
+    },
+    {
+      "name": "org-openide-loaders.jar",
+      "url": "https://repo.maven.apache.org/maven2/org/netbeans/api/org-openide-loaders/RELEASE90/org-openide-loaders-RELEASE90.jar",
+      "bytes": 1459392,
+      "sha256": "cac202d4aec9fc28fb93f44d1a83c7dab5c611f31179c71ba05570abb51a76ec"
+    },
+    {
+      "name": "org-openide-modules.jar",
+      "url": "https://repo.maven.apache.org/maven2/org/netbeans/api/org-openide-modules/RELEASE90/org-openide-modules-RELEASE90.jar",
+      "bytes": 60019,
+      "sha256": "e0915b51be03128711ed85904ca7963813914e9ddeee345234f95fa7ddabec01"
+    },
+    {
+      "name": "org-openide-nodes.jar",
+      "url": "https://repo.maven.apache.org/maven2/org/netbeans/api/org-openide-nodes/RELEASE90/org-openide-nodes-RELEASE90.jar",
+      "bytes": 624749,
+      "sha256": "b661a46284e5c62a5cf6624cda0114ecbdf242f1239f862a88a8416a6135ab97"
+    },
+    {
+      "name": "org-openide-text.jar",
+      "url": "https://repo.maven.apache.org/maven2/org/netbeans/api/org-openide-text/RELEASE90/org-openide-text-RELEASE90.jar",
+      "bytes": 469124,
+      "sha256": "21c9f848ad36f6edd97262cec0deb893083b10dd0e60fb79a2bc939d3a861414"
+    },
+    {
+      "name": "org-openide-util-lookup.jar",
+      "url": "https://repo.maven.apache.org/maven2/org/netbeans/api/org-openide-util-lookup/RELEASE90/org-openide-util-lookup-RELEASE90.jar",
+      "bytes": 374006,
+      "sha256": "857a3aa4eed948b081853ba6e40d74348f0f7d2b65be53a735d0906cc906a616"
+    },
+    {
+      "name": "org-openide-util-ui.jar",
+      "url": "https://repo.maven.apache.org/maven2/org/netbeans/api/org-openide-util-ui/RELEASE90/org-openide-util-ui-RELEASE90.jar",
+      "bytes": 303150,
+      "sha256": "e2c0161fafd0a1779fb7ec4f7498df4c08cb3e4bda6a97e242685beb5ca52e01"
+    },
+    {
+      "name": "org-openide-util.jar",
+      "url": "https://repo.maven.apache.org/maven2/org/netbeans/api/org-openide-util/RELEASE90/org-openide-util-RELEASE90.jar",
+      "bytes": 534098,
+      "sha256": "7d13c903a2fe5a64f5b8483b6af0fae82d156176f4979ec2afe01ef08a3584f1"
+    },
+    {
+      "name": "org-openide-windows.jar",
+      "url": "https://repo.maven.apache.org/maven2/org/netbeans/api/org-openide-windows/RELEASE90/org-openide-windows-RELEASE90.jar",
+      "bytes": 194380,
+      "sha256": "5508142c4d00c88635b4c300c761db374b581d0914c93484ce2e92bf3d333a1b"
+    }
+  ]
+}

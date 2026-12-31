@@ -1,0 +1,9 @@
+{
+  "schema": "autoresearch.cognitive.constrained-inputs.v1",
+  "selection": {
+    "count": 40,
+    "offset": 80,
+    "sha256": "e7c72e88a642157df6068e1f706c20bed12cf900de00152f1931cd545318ca0f",
+    "sort": "SHA-256 of cognitive-delegation-v1, newline, and exact UTF-8 question; take ranks 81–120"
+  }
+}

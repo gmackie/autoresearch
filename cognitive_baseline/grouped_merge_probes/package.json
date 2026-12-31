@@ -1,0 +1,7 @@
+{
+  "name": "sass",
+  "private": true,
+  "dependencies": {
+    "sass": "1.69.7"
+  }
+}

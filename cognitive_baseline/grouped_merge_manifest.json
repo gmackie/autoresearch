@@ -1,0 +1,30 @@
+{
+  "schema": "autoresearch.cognitive.grouped-merge-inputs.v1",
+  "pilot_repositories": [
+    "jhy/jsoup",
+    "welovecoding/editorconfig-netbeans"
+  ],
+  "expected": {
+    "declarations": 85,
+    "merge_scenarios": 51,
+    "repositories": 31,
+    "positive": 28,
+    "confirmed": 9,
+    "negative_alerts": 2,
+    "invalid_alerts": 1
+  },
+  "inputs": [
+    {
+      "name": "appendix.html",
+      "url": "https://spgroup.github.io/papers/sam-semantic-merge-tool.html",
+      "bytes": 1783103,
+      "sha256": "f246f49f9e787d29c058bdccebca1dfac78e73fe57e97c8ab5c91439a7fc5f57"
+    },
+    {
+      "name": "sam-sample-semantic-conflicts.csv",
+      "url": "https://raw.githubusercontent.com/leusonmario/papers/ae397e35814084af37eabd664e46e3e6810a1716/2022PHDThesis/results/sample-semantic-conflicts.csv",
+      "bytes": 47051,
+      "sha256": "a60abec7764f9e2ac2550e7034c405e16ef9414c66814eb372901689471af072"
+    }
+  ]
+}

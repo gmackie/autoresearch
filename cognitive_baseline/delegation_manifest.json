@@ -1,0 +1,33 @@
+{
+  "dataset": {
+    "bytes": 749738,
+    "license": "MIT (OpenAI GSM8K dataset card)",
+    "name": "GSM8K main test",
+    "revision": "3101c7d5072418e28b9008a6636bde82a006892c",
+    "sha256": "3730d312f6e3440559ace48831e51066acaca737f6eabec99bccb9e4b3c39d14",
+    "url": "https://raw.githubusercontent.com/openai/grade-school-math/3101c7d5072418e28b9008a6636bde82a006892c/grade_school_math/data/test.jsonl"
+  },
+  "model": {
+    "bytes": 491400032,
+    "license": "Apache-2.0",
+    "name": "Qwen2.5-0.5B-Instruct Q4_K_M",
+    "revision": "9217f5db79a29953eb74d5343926648285ec7e67",
+    "sha256": "74a4da8c9fdbcd15bd1f6d01d621410d31c6fc00986f5eb687824e7b93d7a9db",
+    "url": "https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF/resolve/9217f5db79a29953eb74d5343926648285ec7e67/qwen2.5-0.5b-instruct-q4_k_m.gguf"
+  },
+  "runner": {
+    "bytes": 26088393,
+    "license": "MIT",
+    "name": "llama.cpp",
+    "revision": "55945d2ef51b93821d4b6f4a9b994393344a90db",
+    "sha256": "065f042bb291990846a64912cc10ff493b4404edd3a06d68874ada8d1714121c",
+    "url": "https://codeload.github.com/ggml-org/llama.cpp/tar.gz/55945d2ef51b93821d4b6f4a9b994393344a90db",
+    "version": "version: 6834 (55945d2)"
+  },
+  "schema": "autoresearch.cognitive.paired-inputs.v1",
+  "selection": {
+    "count": 40,
+    "sha256": "9bee971cce94854b70cbdda5d14e37d0544b6a4cd720a5b3bc653d72dcc956f7",
+    "sort": "SHA-256 of cognitive-delegation-v1, newline, and exact UTF-8 question; take lowest 40"
+  }
+}

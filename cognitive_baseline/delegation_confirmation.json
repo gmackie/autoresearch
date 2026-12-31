@@ -1,0 +1,16 @@
+{
+  "model": {
+    "bytes": 1117320736,
+    "license": "Apache-2.0",
+    "name": "Qwen2.5-1.5B-Instruct Q4_K_M",
+    "revision": "91cad51170dc346986eccefdc2dd33a9da36ead9",
+    "sha256": "6a1a2eb6d15622bf3c96857206351ba97e1af16c30d7a74ee38970e434e9407e",
+    "url": "https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/resolve/91cad51170dc346986eccefdc2dd33a9da36ead9/qwen2.5-1.5b-instruct-q4_k_m.gguf"
+  },
+  "selection": {
+    "count": 40,
+    "offset": 40,
+    "sha256": "a454159dbe05304606a03d327d0ffc3983846d4cd8c6a6014d03d98d3026e5a5",
+    "sort": "SHA-256 of cognitive-delegation-v1, newline, and exact UTF-8 question; take ranks 41–80"
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "dataset": {
+    "bytes": 286631,
+    "cases": 438,
+    "name": "SCAM 2023 Euler mutant cross sample",
+    "paper": "https://doi.org/10.1109/SCAM59687.2023.00028",
+    "redistribution": "No standalone data license identified; upstream source not bundled",
+    "revision": "3b002f0f5d9571de779c44ca4a088808a224cf25",
+    "sha256": "5763dc6bb34bdd55f564e429c4b9743a5442e3e35f0ef5ef7c944802ff9dbbdb",
+    "url": "https://raw.githubusercontent.com/ward/semantic-merge-conflicts-scam2023/3b002f0f5d9571de779c44ca4a088808a224cf25/merge-validation-paper-data.tar.gz"
+  },
+  "evaluation": {
+    "behavior": "pointwise return value or arithmetic exception",
+    "java_target": 17,
+    "observed_jdk": "26.0.1",
+    "range": "-12 <= start <= max <= 48",
+    "scope": "Euler arithmetic method only"
+  },
+  "schema": "autoresearch.cognitive.semantic-merge-inputs.v1"
+}
