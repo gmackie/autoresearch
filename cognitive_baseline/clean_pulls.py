@@ -25,8 +25,9 @@ PINS = Path(__file__).with_name("clean_pulls_manifest.json")
 class SealedRunner(runtime.Runner):
     """Deny-by-default sandbox, because unmerged pull request code is unreviewed."""
 
-    def __init__(self, python, work):
+    def __init__(self, python, work, *, exclude_benchmarks=False):
         super().__init__(python, work)
+        self.exclude_benchmarks = exclude_benchmarks
         probe = "import json,sys; print(json.dumps([sys.base_prefix, sys.prefix]))"
         found = subprocess.run([self.python, "-I", "-c", probe], check=True, capture_output=True, text=True)
         base, prefix = (Path(path).resolve() for path in json.loads(found.stdout))
@@ -63,9 +64,12 @@ class SealedRunner(runtime.Runner):
                 stop(process.pid)
 
     def environment(self, folder):
-        return {"PATH": "/usr/bin:/bin", "HOME": str(folder), "TMPDIR": str(folder), "TZ": "UTC",
-                "PYTHONHASHSEED": "0", "PYTHONDONTWRITEBYTECODE": "1", "LC_ALL": "en_US.UTF-8",
-                "PYTHONPATH": os.pathsep.join([str(folder / "tree/src"), str(folder / "tree")])}
+        env = {"PATH": "/usr/bin:/bin", "HOME": str(folder), "TMPDIR": str(folder), "TZ": "UTC",
+               "PYTHONHASHSEED": "0", "PYTHONDONTWRITEBYTECODE": "1", "LC_ALL": "en_US.UTF-8",
+               "PYTHONPATH": os.pathsep.join([str(folder / "tree/src"), str(folder / "tree")])}
+        if self.exclude_benchmarks:
+            env["PYTEST_ADDOPTS"] = "--ignore=bench --ignore=benchmarks"
+        return env
 
     def verify_isolation(self):
         super().verify_isolation()
@@ -220,15 +224,20 @@ def main():
     parser.add_argument("--output-dir", required=True, type=Path)
     parser.add_argument("--python", required=True)
     parser.add_argument("--workers", type=int, default=1)
-    parser.add_argument("--pin", action="store_true", help="write the manifest from fetched refs/pull and exit")
+    parser.add_argument("--manifest", type=Path, help="repository heads and suite settings")
+    parser.add_argument("--pins", type=Path, help="pull head pins for this manifest")
+    parser.add_argument("--pin", action="store_true", help="write pins from fetched refs/pull and exit")
     args = parser.parse_args()
+    if args.manifest and not args.pins:
+        parser.error("--manifest requires --pins")
     inputs = args.inputs_dir.resolve()
-    manifest = json.loads(runtime.MANIFEST.read_bytes())
+    manifest = json.loads((args.manifest or runtime.MANIFEST).read_bytes())
+    pins_path = args.pins or PINS
     if args.pin:
-        PINS.write_bytes(data.encode(pin(inputs, manifest)))
-        print(PINS)
+        pins_path.write_bytes(data.encode(pin(inputs, manifest)))
+        print(pins_path)
         return
-    pins = json.loads(PINS.read_bytes())
+    pins = json.loads(pins_path.read_bytes())
     probe = "import sys; print('%d.%d' % sys.version_info[:2])"
     version = subprocess.run([args.python, "-I", "-c", probe], check=True,
                              capture_output=True, text=True).stdout.strip()
@@ -238,11 +247,12 @@ def main():
     checkpoints = args.output_dir / "rows" / f"{version}-{identity[:16]}"
     checkpoints.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=args.output_dir) as work:
-        runner = SealedRunner(args.python, Path(work))
+        runner = SealedRunner(args.python, Path(work), exclude_benchmarks=manifest.get("exclude_benchmarks", False))
         runner.verify_isolation()
         rows = evaluate(inputs, manifest, pins, runner, args.workers, checkpoints)
     observations = data.encode(rows)
     report = {"schema": "autoresearch.cognitive.clean-pulls.v1", "device": "cpu", "python": version,
+              "manifest_sha256": data.digest(manifest),
               "horizon_days": HORIZON_DAYS, "pins_sha256": data.digest(pins), "source_sha256": sources,
               "observations_sha256": hashlib.sha256(observations).hexdigest(),
               "summary": runtime.summarize(rows)}

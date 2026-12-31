@@ -1,12 +1,15 @@
 """Choosing the main commit a pull request head is merged into."""
 
-import os
+from contextlib import redirect_stderr, redirect_stdout
+from io import StringIO
+import json
 from pathlib import Path
+import sys
 import tempfile
 import unittest
 from unittest import mock
 
-from . import clean_pulls
+from . import clean_pulls, data
 from .clean_pulls import SealedRunner, assess, candidate, mainline
 from .clean_runtime import git, text
 from .test_clean_runtime import PYTHON, commit
@@ -26,6 +29,65 @@ def pull_request(repo, base, main, pull):
 
 
 class TargetTests(unittest.TestCase):
+    def run_cli(self, root, *args):
+        argv = ["clean_pulls", "--inputs-dir", str(root), "--output-dir", str(root / "out"),
+                "--python", PYTHON or sys.executable, "--manifest", str(root / "manifest.json"), *args]
+        with mock.patch.object(sys, "argv", argv), mock.patch.object(clean_pulls, "wait_for_host", lambda: None):
+            with redirect_stdout(StringIO()), redirect_stderr(StringIO()) as error:
+                try:
+                    clean_pulls.main()
+                except SystemExit as exc:
+                    return exc.code, error.getvalue()
+        return 0, error.getvalue()
+
+    def test_pinning_another_repository_requires_an_explicit_destination(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / "manifest.json").write_text('{"repositories": []}')
+            default = root / "default.json"
+            with mock.patch.object(clean_pulls, "PINS", default):
+                code, error = self.run_cli(root, "--pin")
+            self.assertEqual(code, 2)
+            self.assertIn("--manifest requires --pins", error)
+            self.assertFalse(default.exists())
+
+    @unittest.skipUnless(PYTHON, "set CLEAN_RUNTIME_PYTHON to run planted merges")
+    def test_custom_pins_and_benchmark_exclusion_apply_to_the_whole_replay(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            repo, output = root / "example.git", root / "out"
+            for folder in ("tests", "bench", "benchmarks"):
+                (repo / folder).mkdir(parents=True)
+            test = "from a import A\nfrom b import B\ndef test_sum():\n    assert A + B < 4\n"
+            head = pull_request(repo, {"a": "A = 1", "b": "B = 1", "tests/test_sum": test,
+                                       "bench/test_old": "def test_old(): assert False",
+                                       "benchmarks/test_new": "def test_new(): assert False"},
+                                {"a": "A = 2"}, {"b": "B = 2"})
+            git(repo, "update-ref", "refs/pull/17", head)
+            manifest = {"repositories": [{"name": "example", "head": text(repo, "rev-parse", "main")}],
+                        "exclude_benchmarks": True}
+            spec, pins = root / "manifest.json", root / "pins.json"
+            spec.write_bytes(data.encode(manifest))
+            code, error = self.run_cli(root, "--pins", str(pins), "--pin")
+            self.assertEqual(code, 0, error)
+            self.assertEqual(json.loads(pins.read_bytes()), {"example": {"17": head}})
+            git(repo, "update-ref", "-d", "refs/pull/17")
+            code, error = self.run_cli(root, "--pins", str(pins))
+            self.assertEqual(code, 0, error)
+            row, = json.loads((output / "observations.json").read_bytes())
+            self.assertEqual((row["pull"], row["status"], row["counts"]["failed"]), (17, "strict_regression", 1))
+            report = json.loads((output / "report.json").read_bytes())
+            self.assertEqual(report["manifest_sha256"], data.digest(manifest))
+            self.assertEqual(report["pins_sha256"], data.digest({"example": {"17": head}}))
+
+            # Restoring default discovery must invalidate the checkpoint in the same directory.
+            del manifest["exclude_benchmarks"]
+            spec.write_bytes(data.encode(manifest))
+            code, error = self.run_cli(root, "--pins", str(pins))
+            self.assertEqual(code, 0, error)
+            row, = json.loads((output / "observations.json").read_bytes())
+            self.assertEqual(row["counts"]["failed"], 3)
+
     def test_a_merged_pull_is_applied_to_main_just_before_its_merge(self):
         with tempfile.TemporaryDirectory() as temp:
             repo = Path(temp)
