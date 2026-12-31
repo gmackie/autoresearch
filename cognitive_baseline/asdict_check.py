@@ -94,7 +94,7 @@ def main():
     complete = [row for row in rows if row["new"] is not None]
     fast = sum(bool(revisions[row["replay_tree"]]["default"]["fast"]) for row in complete)
     print(f"{len(revisions)} distinct trees, {len(complete)}/{len(rows)} complete comparisons, "
-          f"{fast} replays called _asdict_fast by default")
+          f"{fast}/{len(complete)} complete replays called _asdict_fast by default")
 
 
 if __name__ == "__main__":
