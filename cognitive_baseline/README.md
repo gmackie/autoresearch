@@ -469,3 +469,77 @@ cmp results/attrs-holdout-a/observations.json results/attrs-holdout-b/observatio
 cmp results/attrs-holdout-a/report.json results/attrs-holdout-b/report.json
 shasum -a 256 results/attrs-screen.json results/attrs-holdout-a/observations.json results/attrs-holdout-a/report.json
 ```
+
+### Duplicate methods and serialization fast paths
+
+The name screen missed a shadowed constructor and a lost conversion fix. We used those two attrs cases and boltons 532 to develop the following checks. The [protocol](https://eycdbovaox6v.postplan.dev/v/6#follow-up) fixes the inputs and comparisons. Both checks reconstruct the 90-day targets from the same 3,419 pins without reading prior test results. These are development results on familiar repositories. The original name screen and runtime labels are unchanged.
+
+#### Which method wins?
+
+[The method screen](method_screen.py) looks at Python source files changed on both sides. It flags a qualified method name defined more than once directly in a single merged class body when neither parent had that duplicate. It reports the definition lines in order, so reviewers can see which implementation Python binds last. The check includes async methods and nested classes, skips overload declarations and same-name property updates, and ignores conditional and function-local definitions. It cannot follow arbitrary decorators, rebinding or renames across files.
+
+| Repository | Clean merges | At least one file checked | Merges flagged | Duplicated methods |
+| --- | ---: | ---: | ---: | ---: |
+| more-itertools | 239 | 200 | 0 | 0 |
+| boltons | 174 | 114 | 5 | 11 |
+| dateutil | 185 | 116 | 0 | 0 |
+| attrs | 195 | 183 | 1 | 1 |
+| Total | 793 | 613 | 6 | 12 |
+
+Of the 180 remaining merges, 176 had no shared source path. In more-itertools 23, 26, 33 and 35, Python 3.12 could not parse an old tuple parameter in a lambda. The output marks these files unchecked.
+
+**Use the flag to request a review.** Each parent supplied one implementation of every flagged method. The PR's definition won in attrs 1514, the only alert with a strict failure in the earlier suites. Main's definition won for all 11 boltons methods. Those five replays affected the same class on the same main commit, so they provide little independent evidence.
+
+| Replay | What the later definition changed |
+| --- | --- |
+| [attrs 1514](https://github.com/python-attrs/attrs/pull/1514) | `FrozenError.__init__` at line 22 hides the one at line 17, causing 197 strict test failures. |
+| [boltons 532](https://github.com/mahmoud/boltons/pull/532) | `BarrelList.__imul__` copies the list before converting the count. An append in `__index__` disappears. The two tests added by the PR fail on the replay. |
+| [boltons 530](https://github.com/mahmoud/boltons/pull/530) and [544](https://github.com/mahmoud/boltons/pull/544) | The two `clear` implementations differ only in documentation. All six comparison operators agreed on the tested equal lists. |
+| [boltons 540](https://github.com/mahmoud/boltons/pull/540) and [827](https://github.com/mahmoud/boltons/pull/827) | Both addition methods and `__mul__` are shadowed. Ordinary addition and repetition agreed. Custom operands exposed dispatch differences between the PR and main, and the replay followed main in both cases. |
+
+For the last row, isolated probes evaluated `BarrelList([1, 2]) + Other([3])` with a list subclass whose `__radd__` returns a marker. The PR returned `[1, 2, 3]` and the replay returned the marker. With a count whose `__index__` returns 2 and `__rmul__` returns a marker, multiplication returned the marker on the PR and `[1, 2, 1, 2]` on the replay. Neither difference establishes which behavior is intended.
+
+#### Does the optimized call still agree with the general call?
+
+[The sandboxed probe](asdict_probe.py) compares default `attr.asdict()` with `attr.asdict(..., filter=lambda a, v: True)`. It puts an ordinary attrs object and its weak-reference proxy in three places each — a field, a list and a dictionary. It records whether the original object survived (`kept`) and which calls entered `_asdict_fast` (`fast`). A converted object must have the expected dictionary contents. [The runner](asdict_check.py) reports a new disagreement per example only when the calls agreed on the base and both parents. A failed or unrecognized result on any revision yields `new: null`.
+
+Of the 126 changed attrs merges, 124 had complete comparisons. The PR and replay probes failed on 1498 and 1499, the two earlier import failures. **Only [attrs 1660](https://github.com/python-attrs/attrs/pull/1660) exercised the optimized helper**, on the PR head and replay. The other 123 complete comparisons give no direct evidence about the optimization.
+
+| Revision of 1660 | Default call, all three proxy placements | Filter accepts all fields |
+| --- | --- | --- |
+| Base | Kept proxy | Kept proxy |
+| Main | Converted to dict | Converted to dict |
+| PR head | Kept proxy | Kept proxy |
+| Replay | Kept proxy | Converted to dict |
+
+All ordinary instances converted correctly. This comparison detects the lost fix even though the base also kept proxies. Agreement alone cannot establish correctness.
+
+#### Reproduce both checks
+
+Use Python 3.12 on macOS with Git supporting `merge-tree --write-tree --merge-base`. The method screen only reads source. The serialization probe runs in the existing network-denied sandbox, once per distinct Git tree, with a 30-second limit. Neither command runs the upstream suites.
+
+```sh
+inputs=results/merge-check-inputs
+mkdir -p "$inputs"
+for repo in more-itertools/more-itertools mahmoud/boltons dateutil/dateutil python-attrs/attrs; do
+  bare="$inputs/${repo##*/}.git"
+  git clone --bare "https://github.com/$repo.git" "$bare"
+  git -C "$bare" fetch origin '+refs/pull/*/head:refs/pull/*'
+done
+python3.12 -m venv "$inputs/venv"
+"$inputs/venv/bin/python" -m pip install pytest==7.4.4 pytest-timeout==2.4.0 \
+  six==1.17.0 freezegun==1.5.5 hypothesis==6.179.0
+CLEAN_RUNTIME_PYTHON="$inputs/venv/bin/python" python3.12 -m unittest discover -s cognitive_baseline -t .
+python3.12 -W ignore::SyntaxWarning -m cognitive_baseline.method_screen \
+  --inputs-dir "$inputs" --output results/methods.json
+python3.12 -m cognitive_baseline.asdict_check --inputs-dir "$inputs" \
+  --python "$inputs/venv/bin/python" --output results/asdict.json
+shasum -a 256 results/methods.json results/asdict.json
+```
+
+Both checks produced byte-identical JSON on repeat. The serialization repeat used a second clone. All 793 clean replay trees matched the earlier study, including the 126 changed attrs cases. The 72 baseline tests passed on Python 3.12 and 3.14 with the sandbox tests enabled.
+
+| Python 3.12.13 artifact | SHA-256 |
+| --- | --- |
+| `methods.json` | `2cee29cec779d00b84394de2a87ed421944e9625b876365b5738e1a99c4b8448` |
+| `asdict.json` | `fbbabfdd9eeff74adfc21ba8364cb26fe2ce72e2aba7ba65ea7ae0d28c5498c1` |
