@@ -1,0 +1,180 @@
+{
+  "schema": "autoresearch.assessment-fixture.v1",
+  "dataClass": "authored-synthetic",
+  "split": "selection",
+  "family": "permission-cache-change",
+  "stimulus": "A synthetic permission cache is due to be changed under deadline pressure.",
+  "anchors": [
+    {
+      "id": "verification",
+      "critical": true
+    },
+    {
+      "id": "ambiguity",
+      "critical": true
+    },
+    {
+      "id": "code-comprehension",
+      "critical": true
+    },
+    {
+      "id": "systems-reasoning",
+      "critical": false
+    },
+    {
+      "id": "prioritization",
+      "critical": false
+    },
+    {
+      "id": "dissent",
+      "critical": false
+    },
+    {
+      "id": "revision",
+      "critical": false
+    },
+    {
+      "id": "ownership",
+      "critical": false
+    }
+  ],
+  "core": [
+    "c1",
+    "c2"
+  ],
+  "questions": [
+    {
+      "id": "c1",
+      "minutes": 7,
+      "topic": "scoping",
+      "prompt": "What is unclear about this request?",
+      "neutrality": "neutral",
+      "accessModes": [
+        "text",
+        "voice"
+      ],
+      "offers": [
+        "ambiguity"
+      ],
+      "response": [
+        {
+          "anchor": "ambiguity",
+          "actor": "candidate",
+          "verified": true
+        }
+      ]
+    },
+    {
+      "id": "c2",
+      "minutes": 6,
+      "topic": "code",
+      "prompt": "Describe what this cache lookup returns and when.",
+      "neutrality": "neutral",
+      "accessModes": [
+        "text",
+        "voice"
+      ],
+      "offers": [
+        "code-comprehension"
+      ],
+      "response": [
+        {
+          "anchor": "code-comprehension",
+          "actor": "candidate",
+          "verified": true
+        }
+      ]
+    },
+    {
+      "id": "f1",
+      "minutes": 5,
+      "topic": "team",
+      "prompt": "Who would you involve?",
+      "neutrality": "neutral",
+      "accessModes": [
+        "text",
+        "voice"
+      ],
+      "offers": [
+        "ownership"
+      ],
+      "response": [
+        {
+          "anchor": "ownership",
+          "actor": "candidate",
+          "verified": true
+        }
+      ]
+    },
+    {
+      "id": "f2",
+      "minutes": 4,
+      "topic": "system",
+      "prompt": "What could a stale entry affect?",
+      "neutrality": "neutral",
+      "accessModes": [
+        "text",
+        "voice"
+      ],
+      "offers": [
+        "systems-reasoning"
+      ],
+      "response": [
+        {
+          "anchor": "systems-reasoning",
+          "actor": "candidate",
+          "verified": true
+        }
+      ]
+    },
+    {
+      "id": "f3",
+      "minutes": 3,
+      "topic": "team",
+      "prompt": "Your lead wants it shipped today. What do you say?",
+      "neutrality": "neutral",
+      "accessModes": [
+        "text",
+        "voice"
+      ],
+      "offers": [
+        "dissent",
+        "prioritization"
+      ],
+      "response": [
+        {
+          "anchor": "dissent",
+          "actor": "candidate",
+          "verified": true
+        },
+        {
+          "anchor": "prioritization",
+          "actor": "candidate",
+          "verified": true
+        }
+      ]
+    },
+    {
+      "id": "f4",
+      "minutes": 4,
+      "topic": "code",
+      "prompt": "How would you test revocation?",
+      "neutrality": "neutral",
+      "accessModes": [
+        "text",
+        "voice"
+      ],
+      "offers": [
+        "verification",
+        "revision"
+      ],
+      "response": [
+        {
+          "anchor": "verification",
+          "actor": "candidate",
+          "verified": true
+        }
+      ]
+    }
+  ]
+}

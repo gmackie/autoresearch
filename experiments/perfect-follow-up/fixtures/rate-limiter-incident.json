@@ -1,0 +1,222 @@
+{
+  "schema": "autoresearch.assessment-fixture.v1",
+  "dataClass": "authored-synthetic",
+  "split": "development",
+  "family": "rate-limiter-incident",
+  "stimulus": "A synthetic API starts rejecting valid requests after a rate-limiter change.",
+  "anchors": [
+    {
+      "id": "verification",
+      "critical": true
+    },
+    {
+      "id": "ambiguity",
+      "critical": true
+    },
+    {
+      "id": "code-comprehension",
+      "critical": true
+    },
+    {
+      "id": "systems-reasoning",
+      "critical": false
+    },
+    {
+      "id": "prioritization",
+      "critical": false
+    },
+    {
+      "id": "dissent",
+      "critical": false
+    },
+    {
+      "id": "revision",
+      "critical": false
+    },
+    {
+      "id": "ownership",
+      "critical": false
+    }
+  ],
+  "core": [
+    "c1",
+    "c2"
+  ],
+  "questions": [
+    {
+      "id": "c1",
+      "minutes": 6,
+      "topic": "diagnosis",
+      "prompt": "What would you look at first, and why?",
+      "neutrality": "neutral",
+      "accessModes": [
+        "text",
+        "voice"
+      ],
+      "offers": [
+        "ambiguity",
+        "prioritization"
+      ],
+      "response": [
+        {
+          "anchor": "ambiguity",
+          "actor": "candidate",
+          "verified": true
+        }
+      ]
+    },
+    {
+      "id": "c2",
+      "minutes": 7,
+      "topic": "code",
+      "prompt": "Walk me through what this limiter function does.",
+      "neutrality": "neutral",
+      "accessModes": [
+        "text",
+        "voice"
+      ],
+      "offers": [
+        "code-comprehension"
+      ],
+      "response": [
+        {
+          "anchor": "code-comprehension",
+          "actor": "candidate",
+          "verified": true
+        }
+      ]
+    },
+    {
+      "id": "f1",
+      "minutes": 4,
+      "topic": "background",
+      "prompt": "Tell me about the service's history as you understand it.",
+      "neutrality": "neutral",
+      "accessModes": [
+        "text",
+        "voice"
+      ],
+      "offers": [
+        "systems-reasoning"
+      ],
+      "response": []
+    },
+    {
+      "id": "f2",
+      "minutes": 4,
+      "topic": "team",
+      "prompt": "How would you keep others informed?",
+      "neutrality": "neutral",
+      "accessModes": [
+        "text",
+        "voice"
+      ],
+      "offers": [
+        "ownership"
+      ],
+      "response": [
+        {
+          "anchor": "ownership",
+          "actor": "candidate",
+          "verified": true
+        }
+      ]
+    },
+    {
+      "id": "f3",
+      "minutes": 4,
+      "topic": "diagnosis",
+      "prompt": "How would you check that explanation?",
+      "neutrality": "neutral",
+      "accessModes": [
+        "text",
+        "voice"
+      ],
+      "offers": [
+        "verification",
+        "revision"
+      ],
+      "response": [
+        {
+          "anchor": "verification",
+          "actor": "candidate",
+          "verified": true
+        },
+        {
+          "anchor": "revision",
+          "actor": "candidate",
+          "verified": true
+        }
+      ]
+    },
+    {
+      "id": "f4",
+      "minutes": 3,
+      "topic": "code",
+      "prompt": "What else depends on this behavior?",
+      "neutrality": "neutral",
+      "accessModes": [
+        "text",
+        "voice"
+      ],
+      "offers": [
+        "systems-reasoning"
+      ],
+      "response": [
+        {
+          "anchor": "systems-reasoning",
+          "actor": "candidate",
+          "verified": true
+        }
+      ]
+    },
+    {
+      "id": "f5",
+      "minutes": 3,
+      "topic": "team",
+      "prompt": "A colleague proposes reverting everything. How do you respond?",
+      "neutrality": "neutral",
+      "accessModes": [
+        "text",
+        "voice"
+      ],
+      "offers": [
+        "dissent",
+        "prioritization"
+      ],
+      "response": [
+        {
+          "anchor": "dissent",
+          "actor": "candidate",
+          "verified": true
+        },
+        {
+          "anchor": "prioritization",
+          "actor": "candidate",
+          "verified": true
+        }
+      ]
+    },
+    {
+      "id": "f6",
+      "minutes": 5,
+      "topic": "code",
+      "prompt": "Sketch the change you would make.",
+      "neutrality": "neutral",
+      "accessModes": [
+        "text"
+      ],
+      "offers": [
+        "code-comprehension",
+        "verification"
+      ],
+      "response": [
+        {
+          "anchor": "verification",
+          "actor": "candidate",
+          "verified": false
+        }
+      ]
+    }
+  ]
+}

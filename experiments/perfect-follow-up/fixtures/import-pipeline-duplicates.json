@@ -1,0 +1,195 @@
+{
+  "schema": "autoresearch.assessment-fixture.v1",
+  "dataClass": "authored-synthetic",
+  "split": "development",
+  "family": "import-pipeline-duplicates",
+  "stimulus": "A synthetic nightly import sometimes writes the same record twice.",
+  "anchors": [
+    {
+      "id": "verification",
+      "critical": true
+    },
+    {
+      "id": "ambiguity",
+      "critical": true
+    },
+    {
+      "id": "code-comprehension",
+      "critical": true
+    },
+    {
+      "id": "systems-reasoning",
+      "critical": false
+    },
+    {
+      "id": "prioritization",
+      "critical": false
+    },
+    {
+      "id": "dissent",
+      "critical": false
+    },
+    {
+      "id": "revision",
+      "critical": false
+    },
+    {
+      "id": "ownership",
+      "critical": false
+    }
+  ],
+  "core": [
+    "c1",
+    "c2"
+  ],
+  "questions": [
+    {
+      "id": "c1",
+      "minutes": 6,
+      "topic": "scoping",
+      "prompt": "What do you want to know before changing anything?",
+      "neutrality": "neutral",
+      "accessModes": [
+        "text",
+        "voice"
+      ],
+      "offers": [
+        "ambiguity"
+      ],
+      "response": [
+        {
+          "anchor": "ambiguity",
+          "actor": "candidate",
+          "verified": true
+        }
+      ]
+    },
+    {
+      "id": "c2",
+      "minutes": 7,
+      "topic": "code",
+      "prompt": "Explain how this retry loop behaves.",
+      "neutrality": "neutral",
+      "accessModes": [
+        "text",
+        "voice"
+      ],
+      "offers": [
+        "code-comprehension"
+      ],
+      "response": [
+        {
+          "anchor": "code-comprehension",
+          "actor": "candidate",
+          "verified": true
+        }
+      ]
+    },
+    {
+      "id": "f1",
+      "minutes": 4,
+      "topic": "scoping",
+      "prompt": "Which of these problems would you take on first?",
+      "neutrality": "neutral",
+      "accessModes": [
+        "text",
+        "voice"
+      ],
+      "offers": [
+        "prioritization"
+      ],
+      "response": [
+        {
+          "anchor": "prioritization",
+          "actor": "candidate",
+          "verified": true
+        }
+      ]
+    },
+    {
+      "id": "f2",
+      "minutes": 4,
+      "topic": "team",
+      "prompt": "What would you write down for the next person?",
+      "neutrality": "neutral",
+      "accessModes": [
+        "text",
+        "voice"
+      ],
+      "offers": [
+        "ownership"
+      ],
+      "response": [
+        {
+          "anchor": "ownership",
+          "actor": "candidate",
+          "verified": true
+        }
+      ]
+    },
+    {
+      "id": "f3",
+      "minutes": 3,
+      "topic": "code",
+      "prompt": "How would you know the duplicates have stopped?",
+      "neutrality": "neutral",
+      "accessModes": [
+        "text",
+        "voice"
+      ],
+      "offers": [
+        "verification"
+      ],
+      "response": [
+        {
+          "anchor": "verification",
+          "actor": "candidate",
+          "verified": true
+        }
+      ]
+    },
+    {
+      "id": "f4",
+      "minutes": 4,
+      "topic": "system",
+      "prompt": "Trace where else a record could be written.",
+      "neutrality": "neutral",
+      "accessModes": [
+        "text",
+        "voice"
+      ],
+      "offers": [
+        "systems-reasoning"
+      ],
+      "response": [
+        {
+          "anchor": "systems-reasoning",
+          "actor": "candidate",
+          "verified": true
+        }
+      ]
+    },
+    {
+      "id": "f5",
+      "minutes": 4,
+      "topic": "team",
+      "prompt": "New logs contradict your explanation. What now?",
+      "neutrality": "neutral",
+      "accessModes": [
+        "text",
+        "voice"
+      ],
+      "offers": [
+        "revision",
+        "dissent"
+      ],
+      "response": [
+        {
+          "anchor": "revision",
+          "actor": "candidate",
+          "verified": true
+        }
+      ]
+    }
+  ]
+}
